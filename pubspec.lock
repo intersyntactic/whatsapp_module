@@ -233,6 +233,15 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.0"
+  is_whatsapp_linked_device_api:
+    dependency: "direct main"
+    description:
+      path: "."
+      ref: b1e27c2
+      resolved-ref: b1e27c2d036ba0ad5945c3000642ea096fb28fc4
+      url: "https://github.com/intersyntactic/whatsapp_linked_device_api.git"
+    source: git
+    version: "0.2.0-dev"
   lints:
     dependency: "direct dev"
     description:
