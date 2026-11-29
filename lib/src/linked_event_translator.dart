@@ -5,23 +5,16 @@
 /// What is admitted so far: a text message someone else sent, in a group
 /// or a one-to-one chat. Polls, votes, the account's own messages and
 /// every other kind of content are [NothingToAdmit] until a reading needs
-/// them. No reply endpoint is named yet: the linked device sends over its
-/// own connection, not a web request, and that route isn't designed.
+/// them. No reply endpoint is named yet: the linked device sends through
+/// its own driver, not a web request, and that route isn't built.
 library;
 
 import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show
-        AddressInExternalSystem,
-        ConversationKind,
-        KnownAuthor,
-        Quote,
-        SourceMessageId,
-        UserSaid;
+    show ConversationKind, KnownAuthor, Quote, SourceMessageId, UserSaid;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
-import 'package:is_shapes/is_shapes.dart' show ActorId;
 import 'package:is_whatsapp_linked_device_api/is_whatsapp_linked_device_api.dart';
 
 /// Needs no state: a reply names who wrote what it quotes, and the writer
@@ -54,15 +47,11 @@ final class LinkedEventTranslator implements TranslatesRelayedEvents<Null> {
       fromThisAccount: false,
       content: LinkedText(:final text),
     )) {
-      final author = linkedActor(entry.sender);
-      final address = linkedAddress(entry.chat);
       final source = SourceMessageId.parse(entry.id.value);
       final key = EventKey.parse(entry.id.value);
-      if (author == null || address == null || source == null || key == null) {
-        return null;
-      }
+      if (source == null || key == null) return null;
       return MessageSaid(
-        addressInExternalSystem: address,
+        addressInExternalSystem: entry.chat.address(),
         containingAddress: null,
         addressedTo: null,
         replyEndpoint: null,
@@ -72,7 +61,7 @@ final class LinkedEventTranslator implements TranslatesRelayedEvents<Null> {
         forTheAgent: whetherForTheAgent(entry),
         key: key,
         node: UserSaid(
-          author: author,
+          author: entry.sender.actorId(),
           source: source,
           text: text,
           quotes: switch (entry.replyTo) {
@@ -87,11 +76,10 @@ final class LinkedEventTranslator implements TranslatesRelayedEvents<Null> {
 
   static Quote? _quote(LinkedReply reply) {
     final source = SourceMessageId.parse(reply.id.value);
-    final author = linkedActor(reply.author);
-    if (source == null || author == null) return null;
+    if (source == null) return null;
     return Quote(
       source: source,
-      author: KnownAuthor(author),
+      author: KnownAuthor(reply.author.actorId()),
       preview: reply.preview,
     );
   }
@@ -111,15 +99,3 @@ WhetherForTheAgent whetherForTheAgent(LinkedMessage message) {
   }
   return WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
 }
-
-/// A person, by their LID when the writer gave one, which is how the
-/// linked device names one person in every chat, else by phone number.
-ActorId? linkedActor(LinkedSender sender) =>
-    switch (sender.lid ?? sender.phoneNumber) {
-      final jid? => ActorId.parse('whatsapp-linked:${jid.value}'),
-      null => null,
-    };
-
-/// A chat: a group, or a person by LID, so one person is one address.
-AddressInExternalSystem? linkedAddress(LinkedChat chat) =>
-    AddressInExternalSystem.parse('whatsapp-linked:${chat.value}');

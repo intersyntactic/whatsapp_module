@@ -45,10 +45,10 @@ packages:
     dependency: "direct main"
     description:
       name: checked_json
-      sha256: f945a6154f5737707c35f901dd37a7c5d3bc8a8a4dc2104f55abb68745b84a77
+      sha256: cf9454ce33ac6f9c2c00162bd7542692cad1828bb81a6446e1840aed6bea62f2
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.0"
+    version: "0.4.2"
   cli_config:
     dependency: transitive
     description:
@@ -205,10 +205,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_shapes
-      sha256: aa5d5f37840ab8a09517bcf7313418bdb6ffab2dea29b3ac06d2e95875f8c2e8
+      sha256: "70041be4980eeed3256059d6bee1a4a7efe566d81fb884b6aa957aa005d25994"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.0"
+    version: "0.6.1"
   is_sign_in_vocabulary:
     dependency: "direct main"
     description:
@@ -237,10 +237,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_whatsapp_linked_device_api
-      sha256: "6c0309de54eddfa55b2d043722987a2b705daa83248f54d330c381c2de49e481"
+      sha256: "103e6545eac0a85f0ef032a539d9a6b60cb493c9339fec4eabc9e784c7033ce6"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.0"
+    version: "0.3.0"
   lints:
     dependency: "direct dev"
     description:
