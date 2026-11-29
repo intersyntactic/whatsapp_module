@@ -13,7 +13,13 @@ import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show ConversationKind, KnownAuthor, Quote, SourceMessageId, UserSaid;
+    show
+        AddressInExternalSystem,
+        ConversationKind,
+        KnownAuthor,
+        Quote,
+        SourceMessageId,
+        UserSaid;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
 import 'package:is_shapes/is_shapes.dart' show ActorId;
 import 'package:is_whatsapp_linked_device_api/is_whatsapp_linked_device_api.dart';
