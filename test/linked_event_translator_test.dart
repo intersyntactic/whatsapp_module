@@ -75,7 +75,35 @@ void main() {
     expect(said.node.author.value, 'whatsapp-linked:111111111111111@lid');
     expect(said.node.text, 'hello');
     expect(said.key.value, '3EB0A');
-    expect(said.replyEndpoint, isNull);
+  });
+
+  group('a reply goes back through the driver to the chat it answers', () {
+    for (final (name, chat) in [('group', groupChat), ('person', personChat)]) {
+      test('in a $name chat, at exactly the address it was said at', () {
+        final said = saidOf(translateEntry(message(chat: chat)));
+        expect(
+          said.replyEndpoint,
+          RepliesThroughDriverToAddress(said.addressInExternalSystem),
+        );
+        expect(
+          said.replyEndpoint,
+          RepliesThroughDriverToAddress(chat.address()),
+        );
+      });
+    }
+
+    test(
+      'a reply to someone else\'s message goes to the chat, not to them',
+      () {
+        final said = saidOf(
+          translateEntry(message(replyTo: replyTo(toTheAgent: false))),
+        );
+        expect(
+          said.replyEndpoint,
+          RepliesThroughDriverToAddress(groupChat.address()),
+        );
+      },
+    );
   });
 
   group('whether it is for the agent', () {

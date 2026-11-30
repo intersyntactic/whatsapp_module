@@ -3,7 +3,7 @@ description: >-
   The WhatsApp module for intersyntactic: what people say in a WhatsApp
   group, taken in from Meta's webhooks, and the way back out as web
   requests a web request driver signs.
-version: 0.0.2
+version: 0.0.3
 repository: https://github.com/intersyntactic/whatsapp_module
 publish_to: none
 
