@@ -12,7 +12,7 @@ library;
 import 'dart:convert';
 
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show PinnedBodyFields, RepliesWithPinnedBodyFields;
+    show PinnedBodyFields, RepliesWithPinnedBodyFields, ReplyContent;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
     show Method, ProposedRequest;
 import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart' show SignIn;
@@ -169,4 +169,27 @@ final class WhatsAppText {
 
   @override
   String toString() => value;
+}
+
+/// [content] as the text messages that send it, in order: its text cut by
+/// [WhatsAppText.split], then its footer joined onto the last piece when
+/// both fit in one message, and as a message of its own when they don't.
+/// Pure, so the same content always gives the same pieces.
+List<WhatsAppText> whatsappReplyPieces(ReplyContent content) {
+  final pieces = WhatsAppText.split(content.text.value);
+  if (content.footer case final footer?) {
+    final joined = switch (pieces) {
+      [..., final last] => WhatsAppText.parse(
+        '${last.value}\n\n${footer.value}',
+      ),
+      [] => null,
+    };
+    if (joined != null) {
+      pieces.last = joined;
+    } else {
+      // Split only when the footer alone is longer than one message.
+      pieces.addAll(WhatsAppText.split(footer.value));
+    }
+  }
+  return pieces;
 }
