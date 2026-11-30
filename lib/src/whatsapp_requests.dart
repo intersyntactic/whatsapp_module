@@ -129,9 +129,13 @@ final class WhatsAppPhoneNumber {
 }
 
 /// The body of one text message: not blank, and at most [maxCharacters]
-/// characters, Meta's limit. Whether Meta counts characters or UTF-16 code
-/// units is unmeasured; this counts characters, and an emoji outside the
-/// basic plane is one.
+/// characters, Meta's limit. Whether Meta, or WhatsApp's linked devices,
+/// count characters or UTF-16 code units is unmeasured; this counts
+/// characters, and an emoji outside the basic plane is one.
+///
+/// Blank means what it means for a reply's text (`ReplyText`): only
+/// whitespace and Unicode format characters (category Cf, such as U+200B).
+/// So every piece [split] cuts from a reply's text is itself reply text.
 final class WhatsAppText {
   const WhatsAppText._(this.value);
 
@@ -140,32 +144,48 @@ final class WhatsAppText {
   final String value;
 
   static WhatsAppText? parse(String s) =>
-      s.trim().isEmpty || s.runes.length > maxCharacters
+      _blank.hasMatch(s) || s.runes.length > maxCharacters
       ? null
       : WhatsAppText._(s);
 
-  /// [s] in pieces that each fit, cut at the last whitespace before the
-  /// limit when there is one past halfway, and at the limit otherwise.
-  /// Pieces are trimmed; blank [s] gives none.
+  /// [s] in pieces that each fit, cut at the last gap (whitespace or a
+  /// format character) before the limit when there is one past halfway,
+  /// and at the limit otherwise. Gaps at each piece's ends are dropped and
+  /// nothing else is, so blank [s] gives none and any other [s] gives at
+  /// least one.
   static List<WhatsAppText> split(String s) {
+    final runes = s.runes.toList();
     final pieces = <WhatsAppText>[];
-    var rest = s.trim().runes.toList();
-    while (rest.length > maxCharacters) {
-      var cut = maxCharacters;
-      for (var i = maxCharacters; i > maxCharacters ~/ 2; i--) {
-        if (_isSpace(rest[i])) {
-          cut = i;
-          break;
+    var start = 0;
+    while (true) {
+      while (start < runes.length && _isGap(runes[start])) {
+        start++;
+      }
+      if (start == runes.length) return pieces;
+      var end = runes.length;
+      if (end - start > maxCharacters) {
+        end = start + maxCharacters;
+        for (var i = end; i > start + maxCharacters ~/ 2; i--) {
+          if (_isGap(runes[i])) {
+            end = i;
+            break;
+          }
         }
       }
-      pieces.add(WhatsAppText._(String.fromCharCodes(rest, 0, cut).trim()));
-      rest = String.fromCharCodes(rest, cut).trim().runes.toList();
+      // runes[start] is not a gap, so this stops before reaching it.
+      var last = end;
+      while (_isGap(runes[last - 1])) {
+        last--;
+      }
+      pieces.add(WhatsAppText._(String.fromCharCodes(runes, start, last)));
+      start = end;
     }
-    if (rest.isNotEmpty) pieces.add(WhatsAppText._(String.fromCharCodes(rest)));
-    return pieces;
   }
 
-  static bool _isSpace(int rune) => String.fromCharCode(rune).trim().isEmpty;
+  // ReplyText's own blank test, so a cut never drops what it counts as text.
+  static final _blank = RegExp(r'^[\s\p{Cf}]*$', unicode: true);
+
+  static bool _isGap(int rune) => _blank.hasMatch(String.fromCharCode(rune));
 
   @override
   String toString() => value;
@@ -174,7 +194,9 @@ final class WhatsAppText {
 /// [content] as the text messages that send it, in order: its text cut by
 /// [WhatsAppText.split], then its footer joined onto the last piece when
 /// both fit in one message, and as a message of its own when they don't.
-/// Pure, so the same content always gives the same pieces.
+/// A footer longer than one message on its own is cut like the text, the
+/// one case where a footer can't stay whole. Pure, so the same content
+/// always gives the same pieces.
 List<WhatsAppText> whatsappReplyPieces(ReplyContent content) {
   final pieces = WhatsAppText.split(content.text.value);
   if (content.footer case final footer?) {
@@ -187,7 +209,6 @@ List<WhatsAppText> whatsappReplyPieces(ReplyContent content) {
     if (joined != null) {
       pieces.last = joined;
     } else {
-      // Split only when the footer alone is longer than one message.
       pieces.addAll(WhatsAppText.split(footer.value));
     }
   }

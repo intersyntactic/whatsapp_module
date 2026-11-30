@@ -16,12 +16,13 @@ import 'whatsapp_requests.dart';
 final class LinkedReplyContent implements WritesReplyContentForDriver {
   const LinkedReplyContent();
 
-  /// [content] cut by [whatsappReplyPieces]. A piece of nothing but format
-  /// characters such as U+200B is not reply text and is left out; the
-  /// reply's text is never blank, so at least one piece always remains.
+  /// [content] cut by [whatsappReplyPieces]. The reply's text is never
+  /// blank and the cut drops only what `ReplyText` calls blank, so there is
+  /// always at least one piece, and every piece is reply text.
   @override
   List<ReplyText> draw(ReplyContent content) => [
     for (final piece in whatsappReplyPieces(content))
-      ?ReplyText.parse(piece.value),
+      // Never null: no piece is blank by ReplyText's own test (WhatsAppText).
+      ReplyText.parse(piece.value)!,
   ];
 }

@@ -50,9 +50,9 @@ void main() {
     },
   );
 
-  test('fits by characters, not UTF-16 code units', () {
+  test('fits by characters, as WhatsAppText counts, not UTF-16 units', () {
     // 4000 emoji are 8000 code units but 4000 characters, so the footer
-    // still fits beside them.
+    // still fits beside them. Which unit WhatsApp counts is unmeasured.
     final emoji = '🥦' * 4000;
     expect(_draw(emoji, footer: footer), ['$emoji\n\n$footer']);
   });
@@ -65,7 +65,31 @@ void main() {
   });
 
   test('a piece of only format characters is left out', () {
-    final text = '${'a' * WhatsAppText.maxCharacters}${'​' * 10}';
+    final text = '${'a' * WhatsAppText.maxCharacters}${'\u200B' * 10}';
     expect(_draw(text), ['a' * WhatsAppText.maxCharacters]);
+  });
+
+  test('a character Dart trims but ReplyText keeps is still sent', () {
+    // U+0085 is whitespace to String.trim and text to ReplyText, so a cut
+    // that trimmed with String.trim would draw no pieces at all.
+    expect(_draw('\u0085'), ['\u0085']);
+    expect(_draw('\u200B \u0085 \u200B', footer: footer), [
+      '\u0085\n\n$footer',
+    ]);
+  });
+
+  test('every piece of a mixed reply is reply text', () {
+    final mixed =
+        List.generate(
+          3000,
+          (i) => ['word', ' ', '\u200B', '\n', '🥦', '\u0085', '\u00A0'][i % 7],
+        ).join() *
+        3;
+    final pieces = _draw(mixed, footer: footer);
+    expect(pieces, isNotEmpty);
+    for (final p in pieces) {
+      expect(ReplyText.parse(p), isNotNull);
+      expect(p.runes.length, lessThanOrEqualTo(WhatsAppText.maxCharacters));
+    }
   });
 }
