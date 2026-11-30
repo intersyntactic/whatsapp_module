@@ -5,15 +5,21 @@
 /// What is admitted so far: a text message someone else sent, in a group
 /// or a one-to-one chat. Polls, votes, the account's own messages and
 /// every other kind of content are [NothingToAdmit] until a reading needs
-/// them. No reply endpoint is named yet: the linked device sends through
-/// its own driver, not a web request, and that route isn't built.
+/// them. A reply goes back to the chat it answers, sent by the linked
+/// device's own driver rather than a web request.
 library;
 
 import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show ConversationKind, KnownAuthor, Quote, SourceMessageId, UserSaid;
+    show
+        ConversationKind,
+        KnownAuthor,
+        Quote,
+        RepliesThroughDriverToAddress,
+        SourceMessageId,
+        UserSaid;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
 import 'package:is_whatsapp_linked_device_api/is_whatsapp_linked_device_api.dart';
 
@@ -50,11 +56,12 @@ final class LinkedEventTranslator implements TranslatesRelayedEvents<Null> {
       final source = SourceMessageId.parse(entry.id.value);
       final key = EventKey.parse(entry.id.value);
       if (source == null || key == null) return null;
+      final address = entry.chat.address();
       return MessageSaid(
-        addressInExternalSystem: entry.chat.address(),
+        addressInExternalSystem: address,
         containingAddress: null,
         addressedTo: null,
-        replyEndpoint: null,
+        replyEndpoint: RepliesThroughDriverToAddress(address),
         conversationKind: entry.chat.isGroup
             ? ConversationKind.groupChat
             : ConversationKind.oneToOne,

@@ -36,7 +36,10 @@ this one. The prefix does not cover `/v27.0/<id>` itself, where the number's
 webhook is set.
 
 Text over Meta's 4,096-character limit is split with `WhatsAppText.split`,
-at whitespace where it can be, never through a character.
+at whitespace where it can be, and otherwise between the characters a reader
+sees (grapheme clusters), so an emoji, a flag or a letter with its marks is
+never split across messages. The one exception is a single cluster longer
+than a whole message, which is cut between code points.
 
 ## The Cloud API relay
 

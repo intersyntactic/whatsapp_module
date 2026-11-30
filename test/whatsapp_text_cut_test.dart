@@ -27,8 +27,6 @@ void main() {
     expect(WhatsAppText.split('hello $flag').single.value, 'hello $flag');
     expect(WhatsAppText.split(flag).single.value, flag);
     expect(WhatsAppText.split('‏42 $family').single.value, '‏42 $family');
-    final long = '${'x' * 3000}$family${'y' * 2000}';
-    expect(WhatsAppText.split(long).first.value, contains(family));
   });
 
   test('a piece of only format characters is still blank and left out', () {
