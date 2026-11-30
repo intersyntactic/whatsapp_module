@@ -173,18 +173,18 @@ packages:
     dependency: "direct main"
     description:
       name: is_conversation_vocabulary
-      sha256: "776cec3cc71e7a5b330ebb613d402db28dbda54c30617d93f1bcd34d79dfab6b"
+      sha256: f7aea8f81783b0dd3fcd8274d08f171f3799115f820c39f5710d8fb2c7914e79
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.1"
+    version: "0.3.0"
   is_docking_station_api:
     dependency: "direct main"
     description:
       name: is_docking_station_api
-      sha256: "230b8c96e103b45963187f2c922a4860d1d94348b69300e0da9896ca0d702b45"
+      sha256: "8f104bcd353b99abc8bb159bfa43828a9f0a2a4f0ed815f5ba94ec3bfef4c86b"
       url: "https://pub.dev"
     source: hosted
-    version: "0.12.0"
+    version: "0.14.0"
   is_logbook_format:
     dependency: "direct dev"
     description:
@@ -237,10 +237,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_whatsapp_linked_device_api
-      sha256: "103e6545eac0a85f0ef032a539d9a6b60cb493c9339fec4eabc9e784c7033ce6"
+      sha256: "9849b6156a61eae2f879e31acfe705d5507677927ed6e53ac53ccb878cb070e2"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.0"
+    version: "0.4.0"
   lints:
     dependency: "direct dev"
     description:
