@@ -11,6 +11,7 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
+  characters: ^1.4.1
   checked_json: ^0.4.0
   crypto: ^3.0.6
   is_airlock_api: ^0.27.0

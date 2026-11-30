@@ -78,7 +78,10 @@ void main() {
   });
 
   group('a reply goes back through the driver to the chat it answers', () {
-    for (final (name, chat) in [('group', groupChat), ('person', personChat)]) {
+    for (final (name, chat, address) in [
+      ('group', groupChat, 'whatsapp-linked:120363413351492772@g.us'),
+      ('person', personChat, 'whatsapp-linked:111111111111111@lid'),
+    ]) {
       test('in a $name chat, at exactly the address it was said at', () {
         final said = saidOf(translateEntry(message(chat: chat)));
         expect(
@@ -87,7 +90,11 @@ void main() {
         );
         expect(
           said.replyEndpoint,
-          RepliesThroughDriverToAddress(chat.address()),
+          isA<RepliesThroughDriverToAddress>().having(
+            (e) => e.address.value,
+            'address',
+            address,
+          ),
         );
       });
     }

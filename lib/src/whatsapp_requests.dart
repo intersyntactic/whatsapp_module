@@ -11,6 +11,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:characters/characters.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show PinnedBodyFields, RepliesWithPinnedBodyFields, ReplyContent, ReplyText;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
@@ -145,44 +146,71 @@ final class WhatsAppText {
   static WhatsAppText? parse(String s) =>
       _isBlank(s) || s.runes.length > maxCharacters ? null : WhatsAppText._(s);
 
-  /// [s] in pieces that each fit, cut at the last gap before the limit when
-  /// there is one past halfway, and at the limit otherwise. A gap is
+  /// [s] in pieces that each fit, cut only between user-perceived
+  /// characters (grapheme clusters): at the last gap before the limit when
+  /// there is one past halfway, and at the last cluster that fits
+  /// otherwise. So an emoji sequence, a flag or a letter with its marks is
+  /// never split across messages. A cluster longer than a whole message
+  /// is the one thing cut between code points. A gap is a cluster of
   /// whitespace that a reply's text also calls blank, and only gaps at a
-  /// piece's ends are dropped, so format characters such as a ZWJ or an
-  /// emoji tag stay with the text they shape. A piece left blank is
-  /// dropped. Blank [s] gives no pieces and any other [s] gives at least
-  /// one, since what makes it reply text is never a gap.
+  /// piece's ends are dropped. A piece left blank is dropped. Blank [s]
+  /// gives no pieces and any other [s] gives at least one, since what
+  /// makes it reply text is never in a gap.
   static List<WhatsAppText> split(String s) {
-    final runes = s.runes.toList();
+    final clusters = s.characters.toList();
     final pieces = <WhatsAppText>[];
     var start = 0;
     while (true) {
-      while (start < runes.length && _isGap(runes[start])) {
+      while (start < clusters.length && _isGapCluster(clusters[start])) {
         start++;
       }
-      if (start == runes.length) return pieces;
-      var end = runes.length;
-      if (end - start > maxCharacters) {
-        end = start + maxCharacters;
-        for (var i = end; i > start + maxCharacters ~/ 2; i--) {
-          if (_isGap(runes[i])) {
-            end = i;
-            break;
-          }
-        }
+      if (start == clusters.length) return pieces;
+      if (clusters[start].runes.length > maxCharacters) {
+        pieces.addAll(_cutBetweenCodePoints(clusters[start]));
+        start++;
+        continue;
       }
-      // runes[start] is not a gap, so this stops before reaching it.
+      var end = start;
+      var size = 0;
+      int? gapPastHalfway;
+      while (end < clusters.length) {
+        final pastHalfway = size > maxCharacters ~/ 2;
+        if (pastHalfway && _isGapCluster(clusters[end])) gapPastHalfway = end;
+        final next = size + clusters[end].runes.length;
+        if (next > maxCharacters) break;
+        size = next;
+        end++;
+      }
+      if (end < clusters.length && gapPastHalfway != null) {
+        end = gapPastHalfway;
+      }
+      // clusters[start] is not a gap, so this stops before reaching it.
       var last = end;
-      while (_isGap(runes[last - 1])) {
+      while (_isGapCluster(clusters[last - 1])) {
         last--;
       }
-      final piece = String.fromCharCodes(runes, start, last);
+      final piece = clusters.sublist(start, last).join();
       if (!_isBlank(piece)) pieces.add(WhatsAppText._(piece));
       start = end;
     }
   }
 
+  /// [cluster], longer than one message, cut every [maxCharacters] code
+  /// points, leaving out any piece that is blank.
+  static Iterable<WhatsAppText> _cutBetweenCodePoints(String cluster) sync* {
+    final runes = cluster.runes.toList();
+    for (var i = 0; i < runes.length; i += maxCharacters) {
+      final end = i + maxCharacters < runes.length
+          ? i + maxCharacters
+          : runes.length;
+      final piece = String.fromCharCodes(runes, i, end);
+      if (!_isBlank(piece)) yield WhatsAppText._(piece);
+    }
+  }
+
   static bool _isBlank(String s) => ReplyText.parse(s) == null;
+
+  static bool _isGapCluster(String cluster) => cluster.runes.every(_isGap);
 
   // Both tests: String.trim calls U+0085 whitespace, ReplyText calls it text.
   static bool _isGap(int rune) {
