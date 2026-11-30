@@ -73,9 +73,7 @@ void main() {
     // U+0085 is whitespace to String.trim and text to ReplyText, so a cut
     // that trimmed with String.trim would draw no pieces at all.
     expect(_draw('\u0085'), ['\u0085']);
-    expect(_draw('\u200B \u0085 \u200B', footer: footer), [
-      '\u0085\n\n$footer',
-    ]);
+    expect(_draw(' \u0085 ', footer: footer), ['\u0085\n\n$footer']);
   });
 
   test('every piece of a mixed reply is reply text', () {

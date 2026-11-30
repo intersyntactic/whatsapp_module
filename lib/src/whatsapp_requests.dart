@@ -12,7 +12,7 @@ library;
 import 'dart:convert';
 
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show PinnedBodyFields, RepliesWithPinnedBodyFields, ReplyContent;
+    show PinnedBodyFields, RepliesWithPinnedBodyFields, ReplyContent, ReplyText;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
     show Method, ProposedRequest;
 import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart' show SignIn;
@@ -133,9 +133,8 @@ final class WhatsAppPhoneNumber {
 /// count characters or UTF-16 code units is unmeasured; this counts
 /// characters, and an emoji outside the basic plane is one.
 ///
-/// Blank means what it means for a reply's text (`ReplyText`): only
-/// whitespace and Unicode format characters (category Cf, such as U+200B).
-/// So every piece [split] cuts from a reply's text is itself reply text.
+/// Blank means what it means for a reply's text: whatever `ReplyText.parse`
+/// refuses. So every piece [split] cuts from a reply's text is reply text.
 final class WhatsAppText {
   const WhatsAppText._(this.value);
 
@@ -144,15 +143,15 @@ final class WhatsAppText {
   final String value;
 
   static WhatsAppText? parse(String s) =>
-      _blank.hasMatch(s) || s.runes.length > maxCharacters
-      ? null
-      : WhatsAppText._(s);
+      _isBlank(s) || s.runes.length > maxCharacters ? null : WhatsAppText._(s);
 
-  /// [s] in pieces that each fit, cut at the last gap (whitespace or a
-  /// format character) before the limit when there is one past halfway,
-  /// and at the limit otherwise. Gaps at each piece's ends are dropped and
-  /// nothing else is, so blank [s] gives none and any other [s] gives at
-  /// least one.
+  /// [s] in pieces that each fit, cut at the last gap before the limit when
+  /// there is one past halfway, and at the limit otherwise. A gap is
+  /// whitespace that a reply's text also calls blank, and only gaps at a
+  /// piece's ends are dropped, so format characters such as a ZWJ or an
+  /// emoji tag stay with the text they shape. A piece left blank is
+  /// dropped. Blank [s] gives no pieces and any other [s] gives at least
+  /// one, since what makes it reply text is never a gap.
   static List<WhatsAppText> split(String s) {
     final runes = s.runes.toList();
     final pieces = <WhatsAppText>[];
@@ -177,15 +176,19 @@ final class WhatsAppText {
       while (_isGap(runes[last - 1])) {
         last--;
       }
-      pieces.add(WhatsAppText._(String.fromCharCodes(runes, start, last)));
+      final piece = String.fromCharCodes(runes, start, last);
+      if (!_isBlank(piece)) pieces.add(WhatsAppText._(piece));
       start = end;
     }
   }
 
-  // ReplyText's own blank test, so a cut never drops what it counts as text.
-  static final _blank = RegExp(r'^[\s\p{Cf}]*$', unicode: true);
+  static bool _isBlank(String s) => ReplyText.parse(s) == null;
 
-  static bool _isGap(int rune) => _blank.hasMatch(String.fromCharCode(rune));
+  // Both tests: String.trim calls U+0085 whitespace, ReplyText calls it text.
+  static bool _isGap(int rune) {
+    final c = String.fromCharCode(rune);
+    return c.trim().isEmpty && _isBlank(c);
+  }
 
   @override
   String toString() => value;

@@ -118,11 +118,6 @@ void main() {
       expect(WhatsAppText.split(' \u200B\n\uFEFF '), isEmpty);
     });
 
-    test('is blank exactly when a reply text is', () {
-      expect(WhatsAppText.parse('\u200B'), isNull);
-      expect(WhatsAppText.parse('\u0085'), isNotNull);
-    });
-
     test('splits a long text in time proportional to its length', () {
       // Re-decoding the rest after every cut made this take minutes.
       final watch = Stopwatch()..start();
