@@ -115,6 +115,15 @@ void main() {
 
     test('splits nothing out of blank text', () {
       expect(WhatsAppText.split('   '), isEmpty);
+      expect(WhatsAppText.split(' \u200B\n\uFEFF '), isEmpty);
+    });
+
+    test('splits a long text in time proportional to its length', () {
+      // Re-decoding the rest after every cut made this take minutes.
+      final watch = Stopwatch()..start();
+      final pieces = WhatsAppText.split(List.filled(400000, 'word').join(' '));
+      expect(pieces.length, greaterThan(400));
+      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
     });
 
     test('counts characters, not UTF-16 code units, so an emoji is one', () {

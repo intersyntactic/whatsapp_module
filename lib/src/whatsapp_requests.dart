@@ -12,7 +12,7 @@ library;
 import 'dart:convert';
 
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show PinnedBodyFields, RepliesWithPinnedBodyFields;
+    show PinnedBodyFields, RepliesWithPinnedBodyFields, ReplyContent, ReplyText;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
     show Method, ProposedRequest;
 import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart' show SignIn;
@@ -129,9 +129,12 @@ final class WhatsAppPhoneNumber {
 }
 
 /// The body of one text message: not blank, and at most [maxCharacters]
-/// characters, Meta's limit. Whether Meta counts characters or UTF-16 code
-/// units is unmeasured; this counts characters, and an emoji outside the
-/// basic plane is one.
+/// characters, Meta's limit. Whether Meta, or WhatsApp's linked devices,
+/// count characters or UTF-16 code units is unmeasured; this counts
+/// characters, and an emoji outside the basic plane is one.
+///
+/// Blank means what it means for a reply's text: whatever `ReplyText.parse`
+/// refuses. So every piece [split] cuts from a reply's text is reply text.
 final class WhatsAppText {
   const WhatsAppText._(this.value);
 
@@ -140,33 +143,77 @@ final class WhatsAppText {
   final String value;
 
   static WhatsAppText? parse(String s) =>
-      s.trim().isEmpty || s.runes.length > maxCharacters
-      ? null
-      : WhatsAppText._(s);
+      _isBlank(s) || s.runes.length > maxCharacters ? null : WhatsAppText._(s);
 
-  /// [s] in pieces that each fit, cut at the last whitespace before the
-  /// limit when there is one past halfway, and at the limit otherwise.
-  /// Pieces are trimmed; blank [s] gives none.
+  /// [s] in pieces that each fit, cut at the last gap before the limit when
+  /// there is one past halfway, and at the limit otherwise. A gap is
+  /// whitespace that a reply's text also calls blank, and only gaps at a
+  /// piece's ends are dropped, so format characters such as a ZWJ or an
+  /// emoji tag stay with the text they shape. A piece left blank is
+  /// dropped. Blank [s] gives no pieces and any other [s] gives at least
+  /// one, since what makes it reply text is never a gap.
   static List<WhatsAppText> split(String s) {
+    final runes = s.runes.toList();
     final pieces = <WhatsAppText>[];
-    var rest = s.trim().runes.toList();
-    while (rest.length > maxCharacters) {
-      var cut = maxCharacters;
-      for (var i = maxCharacters; i > maxCharacters ~/ 2; i--) {
-        if (_isSpace(rest[i])) {
-          cut = i;
-          break;
+    var start = 0;
+    while (true) {
+      while (start < runes.length && _isGap(runes[start])) {
+        start++;
+      }
+      if (start == runes.length) return pieces;
+      var end = runes.length;
+      if (end - start > maxCharacters) {
+        end = start + maxCharacters;
+        for (var i = end; i > start + maxCharacters ~/ 2; i--) {
+          if (_isGap(runes[i])) {
+            end = i;
+            break;
+          }
         }
       }
-      pieces.add(WhatsAppText._(String.fromCharCodes(rest, 0, cut).trim()));
-      rest = String.fromCharCodes(rest, cut).trim().runes.toList();
+      // runes[start] is not a gap, so this stops before reaching it.
+      var last = end;
+      while (_isGap(runes[last - 1])) {
+        last--;
+      }
+      final piece = String.fromCharCodes(runes, start, last);
+      if (!_isBlank(piece)) pieces.add(WhatsAppText._(piece));
+      start = end;
     }
-    if (rest.isNotEmpty) pieces.add(WhatsAppText._(String.fromCharCodes(rest)));
-    return pieces;
   }
 
-  static bool _isSpace(int rune) => String.fromCharCode(rune).trim().isEmpty;
+  static bool _isBlank(String s) => ReplyText.parse(s) == null;
+
+  // Both tests: String.trim calls U+0085 whitespace, ReplyText calls it text.
+  static bool _isGap(int rune) {
+    final c = String.fromCharCode(rune);
+    return c.trim().isEmpty && _isBlank(c);
+  }
 
   @override
   String toString() => value;
+}
+
+/// [content] as the text messages that send it, in order: its text cut by
+/// [WhatsAppText.split], then its footer joined onto the last piece when
+/// both fit in one message, and as a message of its own when they don't.
+/// A footer longer than one message on its own is cut like the text, the
+/// one case where a footer can't stay whole. Pure, so the same content
+/// always gives the same pieces.
+List<WhatsAppText> whatsappReplyPieces(ReplyContent content) {
+  final pieces = WhatsAppText.split(content.text.value);
+  if (content.footer case final footer?) {
+    final joined = switch (pieces) {
+      [..., final last] => WhatsAppText.parse(
+        '${last.value}\n\n${footer.value}',
+      ),
+      [] => null,
+    };
+    if (joined != null) {
+      pieces.last = joined;
+    } else {
+      pieces.addAll(WhatsAppText.split(footer.value));
+    }
+  }
+  return pieces;
 }
