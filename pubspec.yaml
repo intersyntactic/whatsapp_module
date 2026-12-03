@@ -14,7 +14,7 @@ dependencies:
   checked_json: ^0.5.0
   crypto: ^3.0.6
   is_airlock_api: ^0.30.0
-  is_conversation_vocabulary: ^0.3.3
+  is_conversation_vocabulary: ^0.5.0
   is_docking_station_api: ^0.19.0
   is_relayed_event_vocabulary: ^0.1.0
   is_shapes: ^0.7.0
@@ -27,3 +27,9 @@ dev_dependencies:
   is_logbook_format: ^0.2.0
   lints: ^6.1.0
   test: ^1.33.0
+
+dependency_overrides:
+  is_conversation_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/conversation_vocabulary
+      ref: 3357d304595ac508fbaeca3eeda1c99891d28053

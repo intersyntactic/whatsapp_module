@@ -13,7 +13,12 @@ import 'dart:convert';
 
 import 'package:characters/characters.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show PinnedBodyFields, RepliesWithPinnedBodyFields, ReplyContent, ReplyText;
+    show
+        BodyFieldName,
+        PinnedBodyFields,
+        RepliesWithPinnedBodyFields,
+        ReplyContent,
+        ReplyText;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
     show Method, ProposedRequest;
 import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart' show SignIn;
@@ -47,39 +52,37 @@ ProposedRequest whatsappTextRequest({
   signIn: signIn,
   headers: const {'content-type': 'application/json; charset=utf-8'},
   body: jsonEncode({
-    ..._chatFields(to),
+    for (final MapEntry(:key, :value) in _chatFields(to).entries)
+      key.value: value,
     'type': 'text',
     'text': {'body': text.value},
   }),
 );
 
 /// Where replies in a chat with [to] go: [from]'s messages path, with a
-/// body naming exactly [to] and carrying nothing but a message besides.
-/// Any other top-level field is refused, so a way of naming a recipient
-/// Meta adds later, or `recipient` (a user id, which Meta ranks below
-/// `to`), can't send a reply elsewhere.
+/// body naming exactly [to]. WhatsApp's message body nests its text, which
+/// a pinned body can't express, so the endpoint pins the chat only and a
+/// reply to it is refused.
 RepliesWithPinnedBodyFields whatsappReplyEndpoint({
   required PhoneNumberId from,
   required WhatsAppRecipient to,
 }) => RepliesWithPinnedBodyFields.at(
   origin: _graph,
   path: _messagesPath(from),
-  pinned: PinnedBodyFields.allowingOnly(
-    _chatFields(to),
-    otherFields: _messageFields,
-  )!,
+  // Null only for an empty map; _chatFields always has three fields.
+  pinned: PinnedBodyFields.pinningOnly(_chatFields(to))!,
 )!;
 
-/// The fields a text message adds to [_chatFields]. A new kind of message
-/// adds its fields here, or its replies are refused.
-const _messageFields = {'type', 'text'};
-
 /// The fields that name the chat a message goes to.
-Map<String, String> _chatFields(WhatsAppRecipient to) => {
-  'messaging_product': 'whatsapp',
-  'recipient_type': to._kind,
-  'to': to._id,
+Map<BodyFieldName, String> _chatFields(WhatsAppRecipient to) => {
+  _messagingProduct: 'whatsapp',
+  _recipientType: to._kind,
+  _to: to._id,
 };
+
+final _messagingProduct = BodyFieldName.parse('messaging_product')!;
+final _recipientType = BodyFieldName.parse('recipient_type')!;
+final _to = BodyFieldName.parse('to')!;
 
 WebPath _messagesPath(PhoneNumberId from) =>
     WebPath.parse('/$graphVersion/${from.value}/messages')!;
