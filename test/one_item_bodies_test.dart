@@ -135,6 +135,19 @@ void main() {
     );
   });
 
+  test('a group status whose group id is not one is no status', () {
+    final bad = {
+      ..._status('delivered', 'AU.1'),
+      'recipient_id': 'not a group',
+    };
+    final delivery = WhatsAppDelivery.parse(
+      webhookBody([
+        _batch([], [bad]),
+      ]),
+    )!;
+    expect(delivery.statuses, isEmpty);
+  });
+
   test('cuts each of several changes', () {
     final cut = _cut(webhookBody([textMessageChange(), statusChange()]));
     expect(cut, hasLength(2));

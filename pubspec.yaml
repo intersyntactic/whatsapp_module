@@ -3,7 +3,7 @@ description: >-
   The WhatsApp module for intersyntactic: what people say in a WhatsApp
   group, taken in from Meta's webhooks, and the way back out as web
   requests a web request driver signs.
-version: 0.0.5
+version: 0.0.6
 repository: https://github.com/intersyntactic/whatsapp_module
 publish_to: none
 
@@ -12,16 +12,16 @@ environment:
 
 dependencies:
   characters: ^1.4.1
-  checked_json: ^0.4.0
+  checked_json: ^0.5.0
   crypto: ^3.0.6
-  is_airlock_api: ^0.28.0
-  is_conversation_vocabulary: ^0.3.0
-  is_docking_station_api: ^0.15.0
-  is_shapes: ^0.6.0
+  is_airlock_api: ^0.29.0
+  is_conversation_vocabulary: ^0.3.3
+  is_docking_station_api: ^0.18.0
+  is_shapes: ^0.7.0
   is_sign_in_vocabulary: ^0.1.2
-  is_web_address_vocabulary: ^0.1.2
+  is_web_address_vocabulary: ^0.1.4
   is_web_request_vocabulary: ^0.1.1
-  is_whatsapp_linked_device_api: ^0.4.0
+  is_whatsapp_linked_device_api: ^0.4.2
 
 dev_dependencies:
   is_logbook_format: ^0.1.0

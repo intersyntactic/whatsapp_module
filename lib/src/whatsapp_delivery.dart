@@ -271,8 +271,12 @@ final class InboundMessage {
           null => null,
         },
         fromPhone: m.stringOrNull('from'),
+        // A group id present but malformed refuses the message: read as
+        // absent, a group's message would become a chat with its sender.
         group: switch (m.stringOrNull('group_id')) {
-          final s? => GroupId.parse(s),
+          final s? =>
+            GroupId.parse(s) ??
+                (throw const FormatException('group_id: not a group id')),
           null => null,
         },
         sentAt: _seconds(m.stringOrNull('timestamp')),
@@ -357,7 +361,8 @@ final class DeliveryStatus {
         },
         // wire-ok: Meta's recipient kind, checked once at the wire.
         group: s.raw('recipient_type') == 'group'
-            ? GroupId.parse(s.string('recipient_id'))
+            ? GroupId.parse(s.string('recipient_id')) ??
+                  (throw const FormatException('recipient_id: not a group id'))
             : null,
         errorCodes: List.unmodifiable([
           for (final e in _orEmpty(() => s.objectsOrNull('errors') ?? []))
@@ -370,10 +375,15 @@ final class DeliveryStatus {
   }
 }
 
+/// [s] as a time in seconds, or null when it isn't one a [DateTime] holds
+/// (within 8.64e12 seconds of the epoch), so a wild value can't throw.
 DateTime? _seconds(String? s) => switch (int.tryParse(s ?? '')) {
-  final n? => DateTime.fromMillisecondsSinceEpoch(n * 1000, isUtc: true),
-  null => null,
+  final n? when n >= -_secondsADateHolds && n <= _secondsADateHolds =>
+    DateTime.fromMillisecondsSinceEpoch(n * 1000, isUtc: true),
+  _ => null,
 };
+
+const _secondsADateHolds = 8640000000000;
 
 List<JsonObject> _orEmpty(List<JsonObject> Function() read) {
   try {
