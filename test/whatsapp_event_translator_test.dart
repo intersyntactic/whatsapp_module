@@ -97,15 +97,16 @@ void main() {
   for (final timestamp in [
     '8640000000001',
     '-8640000000001',
+    '9223372036854775',
+    // Times 1000 wraps to 0: a date of 1970, not a throw.
     '-9223372036854775808',
   ]) {
-    test('a timestamp of $timestamp is admitted, not thrown', () {
-      final said = saidOf(
-        run([
-          webhookBody([textMessageChange(id: 'wamid.A', timestamp: timestamp)]),
-        ]).single,
-      );
-      expect(said.node.text, 'hello');
+    test('a timestamp of $timestamp is admitted with no time', () {
+      final body = webhookBody([
+        textMessageChange(id: 'wamid.A', timestamp: timestamp),
+      ]);
+      expect(saidOf(run([body]).single).node.text, 'hello');
+      expect(WhatsAppDelivery.parse(body)!.messages.single.sentAt, isNull);
     });
   }
 
