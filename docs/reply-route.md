@@ -36,11 +36,9 @@ proposal entry's id (section 6).
 With this repo no longer using it, is_whatsapp_linked_device_api is used only by
 whatsapp_module, so it folds into the module and is retired (Nick, 30 Nov).
 
-**The docking station keeps out the heavy code by file, not by package.** It depends on
-whatsapp_module for the translator, so whatsapp_linked_device and its crypto packages enter
-its dependencies. Dart compiles only what an import reaches, so the module's main library
-must not export the linked relay or the driver; they live behind their own files. Their
-version ranges still constrain the docking station's, and keeping is_whatsapp_linked_device_api apart would not change that: the cost comes from the module depending on this library.
+**The docking station does not depend on whatsapp_module.** Modules are added at runtime:
+the module's programs read and write the logbook, and nothing of the module, its linked
+client or its crypto packages enters the docking station's build.
 
 WhatsApp gives a link no roles: any linked device can both receive and send. And one link
 allows one live connection, since a second login with the same credentials gets stream
@@ -448,7 +446,7 @@ replying.
 | conversation_vocabulary, the same release | `SendToAddress`, in https://github.com/intersyntactic/conversation_vocabulary/pull/12 |
 | airlock_api | `WritesReplyContentForDriver`, beside the web writers' interfaces, which moved here from the retired is_reply_requests_api (https://github.com/intersyntactic/airlock_api/pull/56) because the airlock calls them |
 | is_whatsapp_linked_device_api, until it folds into whatsapp_module | `LinkedChat.address` / `parseAddress` and the sender pair, with round-trip tests; `LinkedSend`, `LinkedQuote` |
-| whatsapp_module | The translator sets `RepliesThroughDriverToAddress(address)` and encodes with the API's functions; a writer for it; and the linked relay (moved from whatsapp_linked_device) with the mapping from a decoded message to `LinkedEntry`, its driver-only send socket and the self-send drop; and the driver, with the airlock-only socket and the "sent" entries. Neither is exported from the main library |
+| whatsapp_module | The translator sets `RepliesThroughDriverToAddress(address)` and encodes with the API's functions; a writer for it; and the linked relay (moved from whatsapp_linked_device) with the mapping from a decoded message to `LinkedEntry`, its driver-only send socket and the self-send drop; and the driver, with the airlock-only socket and the "sent" entries |
 | airlock | An arm for `RepliesThroughDriverToAddress`: check the endpoint's address against the trajectory's, draw, attach the granted address, call the driver configured for the grant's sign-in (none configured: `NothingRan`), record the outcome |
 | flight_rules | `signInForReply` gains a branch for a driver endpoint (it reads `origin`, which 0.3.0 moves onto `WebReplyEndpoint`), and a reply row keyed on the address's system; flight-rules-c8 builds it |
 | whatsapp_linked_device | Stays a general client: `sendText` takes a message id and sends each id at most once, through the claim record; `LinkedText`; the state-folder lock; `deliver` outside the session queue, through a spool; group send (needed for group replies). The intersyntactic code moves out to whatsapp_module |
