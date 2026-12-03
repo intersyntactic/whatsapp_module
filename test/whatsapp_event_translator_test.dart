@@ -85,6 +85,30 @@ void main() {
     );
   });
 
+  test('a group id that is not one is nothing to admit, never a chat', () {
+    expect(
+      run([
+        webhookBody([textMessageChange(id: 'wamid.A', group: 'not a group')]),
+      ]).single,
+      isA<NothingToAdmit>(),
+    );
+  });
+
+  for (final timestamp in [
+    '8640000000001',
+    '-8640000000001',
+    '-9223372036854775808',
+  ]) {
+    test('a timestamp of $timestamp is admitted, not thrown', () {
+      final said = saidOf(
+        run([
+          webhookBody([textMessageChange(id: 'wamid.A', timestamp: timestamp)]),
+        ]).single,
+      );
+      expect(said.node.text, 'hello');
+    });
+  }
+
   test('a person with no phone number to reply to has no endpoint', () {
     final said = saidOf(
       run([
