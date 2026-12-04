@@ -4,6 +4,24 @@ The WhatsApp module for intersyntactic: what people say to Claude's WhatsApp
 number, taken in as events in the logbook, and the docking station's reading
 of them.
 
+## Warning: the linked-device route can get a WhatsApp account banned
+
+This package is not affiliated with, authorized or endorsed by WhatsApp or
+Meta.
+
+Its linked-device route reads and writes the entries of an unofficial
+WhatsApp client, a linked device that talks WhatsApp's multi-device protocol
+the way WhatsApp Web does. WhatsApp's Terms of Service say you must not
+"directly, indirectly, through automated or other means, access, use, copy,
+adapt" the service in the ways they list, and that if you break them
+WhatsApp "may take action with respect to your account, including disabling
+or suspending your account". Running an unofficial client, and having a
+program send messages through it, can lead to exactly that. Use only a number you can afford to lose, never send bulk or
+unsolicited messages, and read the terms for your own region first.
+
+The Cloud API route is Meta's official Business API, and Meta's business
+terms and messaging policies govern it instead.
+
 ## Status
 
 WhatsApp reaches intersyntactic two ways, and this module serves both.

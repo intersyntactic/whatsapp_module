@@ -12,6 +12,8 @@ only, pinned by git.
   package replaces. The main library exports them as that package did. No
   wire change.
 - First version published on pub.dev.
+- The README warns that the linked-device route uses an unofficial client
+  and can get a WhatsApp account banned.
 
 ## 0.0.6
 
