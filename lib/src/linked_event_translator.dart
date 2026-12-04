@@ -21,7 +21,8 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
         SourceMessageId,
         UserSaid;
 import 'package:is_docking_station_api/is_docking_station_api.dart';
-import 'package:is_whatsapp_linked_device_api/is_whatsapp_linked_device_api.dart';
+
+import 'linked/linked_entry.dart';
 
 /// Needs no state: a reply names who wrote what it quotes, and the writer
 /// says whether a message is addressed to the account.

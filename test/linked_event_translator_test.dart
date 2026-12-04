@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_docking_station_api/is_docking_station_api.dart';
 import 'package:is_logbook_format/is_logbook_format.dart';
-import 'package:is_whatsapp_linked_device_api/is_whatsapp_linked_device_api.dart';
 import 'package:is_whatsapp_module/is_whatsapp_module.dart';
 import 'package:test/test.dart';
 
