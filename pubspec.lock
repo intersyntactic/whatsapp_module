@@ -165,10 +165,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_airlock_api
-      sha256: "8332b9878920ac075f7eec752dd10ef622316f2dc7718fa9ce115e9a365b0d81"
+      sha256: "11075bda22784357e602cf498e72fb6f82b2acd4bd9c722f6f8d7708bc2c07d1"
       url: "https://pub.dev"
     source: hosted
-    version: "0.29.1"
+    version: "0.30.0"
   is_annotation_shapes:
     dependency: transitive
     description:
@@ -178,7 +178,7 @@ packages:
     source: hosted
     version: "0.7.0"
   is_content_id:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: is_content_id
       sha256: "40381247bf99e093eab9951d070ab2b416e526a9639ec85f80179ee26ef35e12"
@@ -197,10 +197,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_docking_station_api
-      sha256: "7e7aa0e5c2e483d2b4caa97ba90fbbf81ff4ebba49b9bafa77ab05f831c342ff"
+      sha256: "838baf4b93132e9660eb66f1961289afd102d5666b6142f32076f7c37d14cccd"
       url: "https://pub.dev"
     source: hosted
-    version: "0.18.0"
+    version: "0.19.0"
   is_file_request_vocabulary:
     dependency: transitive
     description:
@@ -213,10 +213,10 @@ packages:
     dependency: "direct dev"
     description:
       name: is_logbook_format
-      sha256: "5ec58c64f526653f1447d3cde7266d2d0b5d083fccaf0362f0de8effab611747"
+      sha256: f719c161a2aa6eaed0cbdccdb543d4f678bbae911de5b4dc5163f8b70aaf89ef
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0"
+    version: "0.2.0"
   is_model_vocabulary:
     dependency: transitive
     description:
@@ -246,6 +246,14 @@ packages:
     description:
       name: is_relative_path_vocabulary
       sha256: "242009776bf731980901cf2c34b15b5ca9170a24a15d45a3dfb1f49ed3daa275"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
+  is_relayed_event_vocabulary:
+    dependency: "direct main"
+    description:
+      name: is_relayed_event_vocabulary
+      sha256: "444445597350e29bbb4f4450105de6b04a282d28a78714512665b9210c17b171"
       url: "https://pub.dev"
     source: hosted
     version: "0.1.0"

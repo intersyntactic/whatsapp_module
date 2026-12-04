@@ -13,15 +13,17 @@ dependencies:
   characters: ^1.4.1
   checked_json: ^0.5.0
   crypto: ^3.0.6
-  is_airlock_api: ^0.29.0
+  is_airlock_api: ^0.30.0
   is_conversation_vocabulary: ^0.3.3
-  is_docking_station_api: ^0.18.0
+  is_docking_station_api: ^0.19.0
+  is_relayed_event_vocabulary: ^0.1.0
   is_shapes: ^0.7.0
   is_sign_in_vocabulary: ^0.1.2
   is_web_address_vocabulary: ^0.1.4
   is_web_request_vocabulary: ^0.1.1
 
 dev_dependencies:
-  is_logbook_format: ^0.1.0
+  is_content_id: ^0.2.0
+  is_logbook_format: ^0.2.0
   lints: ^6.1.0
   test: ^1.33.0
