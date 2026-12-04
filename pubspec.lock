@@ -281,14 +281,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.1"
-  is_whatsapp_linked_device_api:
-    dependency: "direct main"
-    description:
-      name: is_whatsapp_linked_device_api
-      sha256: "6afa7870719bc4f2f5e7e259b24f34e55bd542ea0b9d938abb5d6431b31b4550"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.4.2"
   lints:
     dependency: "direct dev"
     description:

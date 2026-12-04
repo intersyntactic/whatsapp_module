@@ -8,6 +8,8 @@
 /// reads those entries back through [WhatsAppEventTranslator].
 library;
 
+export 'src/linked/linked_entry.dart';
+export 'src/linked/whatsapp_jid.dart';
 export 'src/linked_event_translator.dart';
 export 'src/linked_reply_content.dart';
 export 'src/meta_secrets.dart';
