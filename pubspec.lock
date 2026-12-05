@@ -188,11 +188,10 @@ packages:
   is_conversation_vocabulary:
     dependency: "direct main"
     description:
-      path: "."
-      ref: a12eb62
-      resolved-ref: a12eb62cd1fabab43d350a20e72e9894a7352529
-      url: "https://github.com/intersyntactic/conversation_vocabulary"
-    source: git
+      name: is_conversation_vocabulary
+      sha256: "952e96f085ecd1949da5c4091a30a5aebb98862195c0eac441d4532d10525845"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.5.0"
   is_docking_station_api:
     dependency: "direct main"

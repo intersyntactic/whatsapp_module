@@ -29,8 +29,5 @@ dev_dependencies:
   test: ^1.33.0
 
 dependency_overrides:
-  is_conversation_vocabulary:
-    git:
-      url: https://github.com/intersyntactic/conversation_vocabulary
-      ref: a12eb62
+  is_conversation_vocabulary: ^0.5.0
   is_web_address_vocabulary: ^0.2.0
