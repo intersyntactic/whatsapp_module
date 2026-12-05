@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
+import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
+    show ReplyText, decodeReplyEndpoint, encodeReplyEndpoint;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart';
@@ -32,7 +34,7 @@ void main() {
     });
 
     test('to a group names it as a group', () {
-      final body = JsonObject.decode(send(theGroup, 'hello').body!);
+      final body = JsonObject.decode(send(theGroup, 'hello').body!.text);
       expect(body.string('messaging_product'), 'whatsapp');
       expect(body.string('recipient_type'), 'group');
       expect(body.string('to'), groupId);
@@ -44,17 +46,15 @@ void main() {
       final person = WhatsAppRecipient.person(
         WhatsAppPhoneNumber.parse('61400000000')!,
       );
-      final body = JsonObject.decode(send(person, 'hi').body!);
+      final body = JsonObject.decode(send(person, 'hi').body!.text);
       expect(body.string('recipient_type'), 'individual');
       expect(body.string('to'), '61400000000');
     });
 
-    test('carries no credential: the sign-in adds the token', () {
+    test('is a JSON body under the sign-in, which adds the token', () {
       final r = send(theGroup, 'hello');
-      expect(
-        r.headers.keys.map((k) => k.toLowerCase()),
-        isNot(contains('authorization')),
-      );
+      expect(r.body!.contentType, ContentType.json);
+      expect(r.signIn, signIn);
     });
 
     test('is covered by the prefix a rule grants for the number', () {
@@ -62,8 +62,13 @@ void main() {
       expect(whatsappSendPrefix(phone).covers(r.path), isTrue);
       // So the airlock can grant it under that prefix.
       expect(
-        () => GrantedRequest.under(r, whatsappSendPrefix(phone)),
-        returnsNormally,
+        GrantedRequest.under(
+          r,
+          RedirectsStayUnder(
+            AddressPrefix.of(r.origin, whatsappSendPrefix(phone)),
+          ),
+        ),
+        isNotNull,
       );
     });
 
@@ -150,35 +155,52 @@ void main() {
       WhatsAppPhoneNumber.parse('61400000001')!,
     );
 
-    bool admits(WhatsAppRecipient chat, ProposedRequest r) {
-      final endpoint = whatsappReplyEndpoint(from: phone, to: chat);
-      return endpoint.admitsAddress(r.origin, r.path) &&
-          endpoint.admitsBody(
-            contentType: r.headers['content-type']!,
-            body: r.body!,
-          );
-    }
-
-    test('admits what the send builds for its own chat', () {
-      expect(admits(theGroup, send(theGroup, 'hello')), isTrue);
-      expect(admits(person, send(person, 'hello')), isTrue);
+    test('pins the chat the send names, at the send\'s address', () {
+      for (final chat in [theGroup, person]) {
+        final endpoint = whatsappReplyEndpoint(from: phone, to: chat);
+        final sent = send(chat, 'hello');
+        expect(endpoint.origin, sent.origin);
+        expect(endpoint.path, sent.path);
+        expect(
+          {for (final (name, value) in endpoint.pinned.pins) name.value: value},
+          {
+            for (final MapEntry(:key, :value) in JsonObject.decode(
+              sent.body!.text,
+            ).entries)
+              if (key != 'type' && key != 'text') key: value,
+          },
+        );
+      }
     });
 
-    test('refuses a send to another chat', () {
-      expect(admits(person, send(someoneElse, 'hello')), isFalse);
-      expect(admits(person, send(theGroup, 'hello')), isFalse);
-    });
-
-    test('refuses a body that also names a recipient by user id', () {
-      final endpoint = whatsappReplyEndpoint(from: phone, to: person);
-      final sent = JsonObject.decode(send(person, 'hello').body!);
+    test('is a different endpoint for another chat', () {
       expect(
-        endpoint.admitsBody(
-          contentType: 'application/json',
-          body: jsonEncode(sent.withFields({'recipient': 'AU.someone-else'})),
-        ),
-        isFalse,
+        whatsappReplyEndpoint(from: phone, to: person),
+        isNot(whatsappReplyEndpoint(from: phone, to: someoneElse)),
       );
+      expect(
+        whatsappReplyEndpoint(from: phone, to: person),
+        isNot(whatsappReplyEndpoint(from: phone, to: theGroup)),
+      );
+    });
+
+    test('has no field for a reply\'s text, so no reply can be built', () {
+      final endpoint = whatsappReplyEndpoint(from: phone, to: person);
+      expect(endpoint.pinned.textField, isNull);
+      expect(endpoint.pinned.replyBody(ReplyText.parse('hello')!), isNull);
+    });
+
+    test('reads back as the same endpoint from the JSON it writes', () {
+      for (final chat in [theGroup, person]) {
+        final endpoint = whatsappReplyEndpoint(from: phone, to: chat);
+        expect(
+          decodeReplyEndpoint(
+            jsonDecode(jsonEncode(encodeReplyEndpoint(endpoint))),
+            'replyEndpoint',
+          ),
+          endpoint,
+        );
+      }
     });
   });
 }
