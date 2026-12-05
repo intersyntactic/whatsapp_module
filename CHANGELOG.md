@@ -17,8 +17,8 @@ only, pinned by git.
   route has no replies until its writer has its own body shape.
 - `Recorded` carries no entry hash; nothing read it.
 - `recordEvent` takes the function it connects with (default
-  `connectToUnixSocket`), and a connection that lands after the deadline
-  is closed unwritten instead of recording behind an answer already given.
+  `connectToUnixSocket`), and writes only on a connection made within its
+  deadline; one that lands after it is closed unwritten.
 - `whatsappTextRequest` is a `ProposedRequest.change` whose body carries
   its content type, `application/json` (was a
   `content-type: application/json; charset=utf-8` header).

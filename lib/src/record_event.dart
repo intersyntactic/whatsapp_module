@@ -90,36 +90,38 @@ Future<RecordAnswer> recordEvent(
     at: at ?? DateTime.now().toUtc(),
     bytes: bytes,
   );
-  Socket? socket;
-  var givenUp = false;
+  final unanswered = RecordUnanswered('no answer within ${timeout.inSeconds}s');
+  final elapsed = Stopwatch()..start();
+  final connecting = connect(socketPath);
+  final Socket socket;
   try {
+    socket = await connecting.timeout(timeout);
+  } on TimeoutException {
+    // A connection that lands after the deadline is closed unwritten.
+    connecting.then((late) => late.destroy(), onError: (_) {}).ignore();
+    return unanswered;
+  } on SocketException catch (e) {
+    return RecordUnanswered('socket: ${e.message}');
+  }
+  try {
+    socket
+      ..add(utf8.encode('${kind.name}\n-\n'))
+      ..add(entry);
     return await () async {
-      final connected = await connect(socketPath);
-      // A connection that lands after the deadline belongs to no one: close
-      // it unwritten, so nothing is recorded behind an answer already given.
-      if (givenUp) {
-        connected.destroy();
-        return const RecordUnanswered('connected after the deadline');
-      }
-      socket = connected;
-      socket!
-        ..add(utf8.encode('${kind.name}\n-\n'))
-        ..add(entry);
       // The writer reads the request to its end: closing the write side is
       // what tells it the request is whole.
-      await socket!.close();
-      final answer = (await utf8.decoder.bind(socket!).join()).trim();
+      await socket.close();
+      final answer = (await utf8.decoder.bind(socket).join()).trim();
       return answer.isEmpty
           ? const RecordUnanswered('closed before answering')
           : RecordAnswer.read(answer);
-    }().timeout(timeout);
+    }().timeout(timeout - elapsed.elapsed);
   } on TimeoutException {
-    return RecordUnanswered('no answer within ${timeout.inSeconds}s');
+    return unanswered;
   } on SocketException catch (e) {
     return RecordUnanswered('socket: ${e.message}');
   } finally {
-    givenUp = true;
-    socket?.destroy();
+    socket.destroy();
   }
 }
 

@@ -42,9 +42,10 @@ WhatsApp reaches intersyntactic two ways, and this module serves both.
   here nor go out through the web request driver.
 
 What both share: recording each event to the logbook
-(`lib/src/record_event.dart`), dropping repeats by message id, and the
-translator the docking station will get (`WhatsAppEventTranslator`, still to
-come, against `is_docking_station_api` 0.4.0).
+(`lib/src/record_event.dart`) and dropping repeats by message id. Each
+route has its own translator for the docking station:
+`WhatsAppEventTranslator` for the Cloud route and `LinkedEventTranslator`
+for the linked device.
 
 ## Sending through the Cloud API
 
