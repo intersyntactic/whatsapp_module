@@ -197,4 +197,82 @@ void main() {
     final (status, _) = await get(at('/elsewhere'));
     expect(status, 404);
   });
+
+  group('a body with no declared length', () {
+    late HttpServer small;
+    late List<Uint8List> written;
+
+    setUp(() async {
+      written = [];
+      final relay = WhatsAppRelay(
+        secret: MetaAppSecret.parse(testSecret)!,
+        verifyToken: WebhookVerifyToken.parse('the-verify-token')!,
+        phoneNumberId: PhoneNumberId.parse(ourPhoneId)!,
+        record: (body) async {
+          written.add(body);
+          return const Recorded('abc123');
+        },
+        maxBodyBytes: 1024,
+        bodyTimeout: const Duration(milliseconds: 300),
+        log: (_) {},
+      );
+      small = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      small.listen((req) => unawaited(relay.handle(req)));
+    });
+
+    tearDown(() => small.close(force: true));
+
+    /// Sends a chunked POST [chunks] bytes at a time, [gap] apart, and
+    /// returns the status line the relay answers, or '' for none.
+    Future<String> chunked(List<int> chunks, Duration gap) async {
+      final socket = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        small.port,
+      );
+      final answer = StringBuffer();
+      final closed = socket
+          .cast<List<int>>()
+          .transform(utf8.decoder)
+          .forEach(answer.write)
+          .catchError((Object _) {});
+      try {
+        socket.write(
+          'POST ${WhatsAppRelay.path} HTTP/1.1\r\nhost: relay\r\n'
+          'x-hub-signature-256: sha256=00\r\n'
+          'transfer-encoding: chunked\r\n\r\n',
+        );
+        for (final n in chunks) {
+          if (answer.isNotEmpty) break;
+          socket.write('${n.toRadixString(16)}\r\n${'a' * n}\r\n');
+          // A flush to a socket the relay has destroyed can wait for good.
+          await socket.flush().timeout(const Duration(seconds: 1));
+          await Future<void>.delayed(gap);
+        }
+      } on SocketException {
+        // The relay dropped the connection mid-send, as a refusal does.
+      } on TimeoutException {
+        // Likewise, seen as a flush that never ends.
+      }
+      await closed.timeout(const Duration(seconds: 3));
+      socket.destroy();
+      return answer.toString().split('\r\n').first;
+    }
+
+    test('over the cap is refused 413', () async {
+      final status = await chunked([800, 800, 800], Duration.zero);
+      expect(status, startsWith('HTTP/1.1 413 '));
+      expect(written, isEmpty);
+    });
+
+    test('too slow is refused 408', () async {
+      final status = await chunked([
+        10,
+        10,
+        10,
+        10,
+      ], const Duration(milliseconds: 150));
+      expect(status, startsWith('HTTP/1.1 408 '));
+      expect(written, isEmpty);
+    });
+  });
 }

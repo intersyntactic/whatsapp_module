@@ -86,11 +86,12 @@ final class WhatsAppRelay {
         default:
           await _refuseUnread(req, HttpStatus.methodNotAllowed);
       }
-    } on Exception catch (e) {
+    } on Object catch (e) {
+      // Errors too: one that escapes leaves the sender with no answer at all.
       log('whatsapp relay: ${e.runtimeType}');
       try {
         await _end(req, HttpStatus.internalServerError);
-      } on Exception {
+      } on Object {
         // The response was already under way; there is no one left to tell.
       }
     }
@@ -126,26 +127,20 @@ final class WhatsAppRelay {
       return _refuseUnread(req, HttpStatus.forbidden);
     }
 
-    final body = BytesBuilder(copy: false);
-    var tooLarge = false;
-    try {
-      // One deadline for the whole body, not a gap between chunks: a sender
-      // trickling a byte at a time must not hold the connection open.
-      await () async {
-        await for (final chunk in req) {
-          if (body.length + chunk.length > maxBodyBytes) {
-            tooLarge = true;
-            return;
-          }
-          body.add(chunk);
-        }
-      }().timeout(bodyTimeout);
-    } on TimeoutException {
-      log('whatsapp relay: 408 body too slow');
-      return _refuseUnread(req, HttpStatus.requestTimeout);
+    final Uint8List bytes;
+    switch (await _read(req)) {
+      case _BodyRead(:final body):
+        bytes = body;
+      case _BodyTooLarge():
+        log('whatsapp relay: 413 body over the cap');
+        return _refuseUnread(req, HttpStatus.requestEntityTooLarge);
+      case _BodyTooSlow():
+        log('whatsapp relay: 408 body too slow');
+        return _refuseUnread(req, HttpStatus.requestTimeout);
+      case _BodyBroken():
+        log('whatsapp relay: 400 body broken');
+        return _refuseUnread(req, HttpStatus.badRequest);
     }
-    if (tooLarge) return _refuseUnread(req, HttpStatus.requestEntityTooLarge);
-    final bytes = body.takeBytes();
 
     final now = _now();
     // No await from here to the keys being marked: two copies of one
@@ -224,22 +219,94 @@ final class WhatsAppRelay {
     }
   }
 
+  /// The body, read until it ends, passes the cap, or [bodyTimeout] runs
+  /// out: one deadline for the whole body, not a gap between chunks, so a
+  /// sender trickling a byte at a time can't hold the connection open.
+  Future<_Body> _read(HttpRequest req) async {
+    final builder = BytesBuilder(copy: false);
+    final done = Completer<_Body>();
+    void finish(_Body body) {
+      if (!done.isCompleted) done.complete(body);
+    }
+
+    final timer = Timer(bodyTimeout, () => finish(const _BodyTooSlow()));
+    final sub = req.listen(
+      (chunk) {
+        if (builder.length + chunk.length > maxBodyBytes) {
+          finish(const _BodyTooLarge());
+          return;
+        }
+        builder.add(chunk);
+      },
+      onDone: () => finish(_BodyRead(builder.takeBytes())),
+      onError: (Object _) => finish(const _BodyBroken()),
+    );
+    final body = await done.future;
+    timer.cancel();
+    // Paused, not cancelled: cancelling detaches dart:io's request from its
+    // response, and the refusal can then no longer take the socket.
+    // Destroying the socket ends the subscription.
+    if (body is! _BodyRead) sub.pause();
+    return body;
+  }
+
   static Future<void> _end(HttpRequest req, int status) async {
     req.response.statusCode = status;
     await req.response.close();
   }
 
-  /// Responds with [status] and drops the connection, leaving the rest of
-  /// the body unread: dart:io's `response.close()` would read it all first.
-  static Future<void> _refuseUnread(HttpRequest req, int status) async {
-    req.response
-      ..statusCode = status
-      ..persistentConnection = false
-      ..contentLength = 0;
-    final socket = await req.response.detachSocket();
-    await socket.flush();
-    socket.destroy();
+  /// Answers [status] and drops the connection, leaving the rest of the
+  /// body unread: dart:io's `response.close()` would read it all first.
+  ///
+  /// The socket is taken before anything is written to it, and the status
+  /// line is written to it directly. The flush is bounded, since a sender
+  /// that stops reading must not hold it, and the socket is destroyed
+  /// whatever the flush does.
+  Future<void> _refuseUnread(HttpRequest req, int status) async {
+    final socket = await req.response.detachSocket(writeHeaders: false);
+    try {
+      socket.write(
+        'HTTP/1.1 $status ${_phrases[status] ?? ''}\r\n'
+        'content-length: 0\r\nconnection: close\r\n\r\n',
+      );
+      await socket.flush().timeout(bodyTimeout);
+    } on TimeoutException {
+      // The sender isn't reading; it gets no answer, as a dropped one.
+    } finally {
+      socket.destroy();
+    }
   }
 
+  static const _phrases = {
+    HttpStatus.badRequest: 'Bad Request',
+    HttpStatus.forbidden: 'Forbidden',
+    HttpStatus.notFound: 'Not Found',
+    HttpStatus.methodNotAllowed: 'Method Not Allowed',
+    HttpStatus.requestTimeout: 'Request Timeout',
+    HttpStatus.requestEntityTooLarge: 'Payload Too Large',
+  };
+
   static void _stderr(String line) => stderr.writeln(line);
+}
+
+/// How reading a delivery's body ended.
+sealed class _Body {
+  const _Body();
+}
+
+final class _BodyRead extends _Body {
+  const _BodyRead(this.body);
+  final Uint8List body;
+}
+
+final class _BodyTooLarge extends _Body {
+  const _BodyTooLarge();
+}
+
+final class _BodyTooSlow extends _Body {
+  const _BodyTooSlow();
+}
+
+final class _BodyBroken extends _Body {
+  const _BodyBroken();
 }
