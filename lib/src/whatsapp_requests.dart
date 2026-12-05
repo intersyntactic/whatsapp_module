@@ -13,12 +13,7 @@ import 'dart:convert';
 
 import 'package:characters/characters.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show
-        BodyFieldName,
-        PinnedBodyFields,
-        RepliesWithPinnedBodyFields,
-        ReplyContent,
-        ReplyText;
+    show ReplyContent, ReplyText;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
     show ChangingMethod, ContentType, ProposedRequest, RequestBody;
 import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart' show SignIn;
@@ -52,39 +47,15 @@ ProposedRequest whatsappTextRequest({
   signIn: signIn,
   body: RequestBody(
     jsonEncode({
-      for (final MapEntry(:key, :value) in _chatFields(to).entries)
-        key.value: value,
+      'messaging_product': 'whatsapp',
+      'recipient_type': to._kind,
+      'to': to._id,
       'type': 'text',
       'text': {'body': text.value},
     }),
     ContentType.json,
   ),
 );
-
-/// Where replies in a chat with [to] go: [from]'s messages path, with a
-/// body naming exactly [to]. WhatsApp's message body nests its text, which
-/// a pinned body can't express, so the endpoint pins the chat only and a
-/// reply to it is refused.
-RepliesWithPinnedBodyFields whatsappReplyEndpoint({
-  required PhoneNumberId from,
-  required WhatsAppRecipient to,
-}) => RepliesWithPinnedBodyFields.at(
-  origin: _graph,
-  path: _messagesPath(from),
-  // Null only for an empty map; _chatFields always has three fields.
-  pinned: PinnedBodyFields.pinningOnly(_chatFields(to))!,
-)!;
-
-/// The fields that name the chat a message goes to.
-Map<BodyFieldName, String> _chatFields(WhatsAppRecipient to) => {
-  _messagingProduct: 'whatsapp',
-  _recipientType: to._kind,
-  _to: to._id,
-};
-
-final _messagingProduct = BodyFieldName.parse('messaging_product')!;
-final _recipientType = BodyFieldName.parse('recipient_type')!;
-final _to = BodyFieldName.parse('to')!;
 
 WebPath _messagesPath(PhoneNumberId from) =>
     WebPath.parse('/$graphVersion/${from.value}/messages')!;

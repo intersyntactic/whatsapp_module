@@ -30,7 +30,7 @@ sealed class RecordAnswer {
   /// reading drops by key; reading an answer it can't read as recorded
   /// could lose one.
   static RecordAnswer read(String line) => switch (line.split(' ')) {
-    ['ok', final hash] when _hex.hasMatch(hash) => Recorded(hash),
+    ['ok', final hash] when _hex.hasMatch(hash) => const Recorded(),
     ['refused', final why, ...final rest] => RecordRefused(
       [why, ...rest].join(' '),
     ),
@@ -45,10 +45,7 @@ sealed class RecordAnswer {
 
 /// Recorded: Meta may be told it arrived.
 final class Recorded extends RecordAnswer {
-  const Recorded(this.entry);
-
-  /// The entry's hash, in hex.
-  final String entry;
+  const Recorded();
 }
 
 /// Refused before anything was added. A refusal of the kind itself means
@@ -86,6 +83,7 @@ Future<RecordAnswer> recordEvent(
   required Uint8List bytes,
   DateTime? at,
   Duration timeout = const Duration(seconds: 5),
+  Future<Socket> Function(String socketPath) connect = connectToUnixSocket,
 }) async {
   final (kind, entry) = encodeRelayedEvent(
     source,
@@ -93,12 +91,17 @@ Future<RecordAnswer> recordEvent(
     bytes: bytes,
   );
   Socket? socket;
+  var givenUp = false;
   try {
     return await () async {
-      socket = await Socket.connect(
-        InternetAddress(socketPath, type: InternetAddressType.unix),
-        0,
-      );
+      final connected = await connect(socketPath);
+      // A connection that lands after the deadline belongs to no one: close
+      // it unwritten, so nothing is recorded behind an answer already given.
+      if (givenUp) {
+        connected.destroy();
+        return const RecordUnanswered('connected after the deadline');
+      }
+      socket = connected;
       socket!
         ..add(utf8.encode('${kind.name}\n-\n'))
         ..add(entry);
@@ -115,6 +118,13 @@ Future<RecordAnswer> recordEvent(
   } on SocketException catch (e) {
     return RecordUnanswered('socket: ${e.message}');
   } finally {
+    givenUp = true;
     socket?.destroy();
   }
 }
+
+/// Connects to the Unix socket at [socketPath].
+Future<Socket> connectToUnixSocket(String socketPath) => Socket.connect(
+  InternetAddress(socketPath, type: InternetAddressType.unix),
+  0,
+);

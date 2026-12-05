@@ -11,9 +11,14 @@ only, pinned by git.
   is_web_address_vocabulary ^0.2.0 and is_logbook_format ^0.3.0 (dev).
   Takes is_relayed_event_vocabulary ^0.2.0 directly, where
   `RelayedEventSource` and `encodeRelayedEvent` now live.
-- `whatsappReplyEndpoint` pins the chat fields only. WhatsApp's message
-  body nests its text, which a pinned body can't express, so no reply
-  to the Cloud endpoint can be built until it has its own body shape.
+- Removes `whatsappReplyEndpoint`, and a Cloud message is said with no
+  reply endpoint. WhatsApp's message body nests its text, which no reply
+  endpoint in is_conversation_vocabulary 0.5 can express, so the Cloud
+  route has no replies until its writer has its own body shape.
+- `Recorded` carries no entry hash; nothing read it.
+- `recordEvent` takes the function it connects with (default
+  `connectToUnixSocket`), and a connection that lands after the deadline
+  is closed unwritten instead of recording behind an answer already given.
 - `whatsappTextRequest` is a `ProposedRequest.change` whose body carries
   its content type, `application/json` (was a
   `content-type: application/json; charset=utf-8` header).

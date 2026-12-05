@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -62,5 +63,31 @@ void main() {
     expect(event!.source.value, 'whatsapp');
     expect(event.at, at);
     expect(event.bytes, bytes);
+  });
+
+  test('a connection that lands after the deadline writes nothing', () async {
+    final path = '${dir.path}/w.sock';
+    // Listens only: an answer to a connection already closed would fail.
+    final server = await ServerSocket.bind(
+      InternetAddress(path, type: InternetAddressType.unix),
+      0,
+    );
+    final request = server.first.then(
+      (socket) => socket.fold<List<int>>([], (a, b) => a..addAll(b)),
+    );
+    final lateConnection = Completer<Socket>();
+
+    final answer = await recordEvent(
+      path,
+      source: RelayedEventSource.parse('whatsapp')!,
+      bytes: Uint8List.fromList(utf8.encode('{"object":"x"}')),
+      timeout: const Duration(milliseconds: 50),
+      connect: (_) => lateConnection.future,
+    );
+    lateConnection.complete(await connectToUnixSocket(path));
+
+    expect(answer, isA<RecordUnanswered>());
+    expect(await request, isEmpty);
+    await server.close();
   });
 }

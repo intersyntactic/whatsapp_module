@@ -164,7 +164,7 @@ final class WhatsAppRelay {
           _markSeen(k, now);
         }
         final items = d.delivery.oneItemBodies;
-        RecordAnswer answer = const Recorded('-');
+        RecordAnswer answer = const Recorded();
         // In order, stopping at the first not recorded: Meta's retry sends
         // the whole body again, and the docking station's keys drop the
         // items recorded before the stop.
