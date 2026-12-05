@@ -20,7 +20,7 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
         ReplyContent,
         ReplyText;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
-    show Method, ProposedRequest;
+    show ChangingMethod, ContentType, ProposedRequest, RequestBody;
 import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart' show SignIn;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show Origin, PathPrefix, WebPath;
@@ -45,18 +45,20 @@ ProposedRequest whatsappTextRequest({
   required WhatsAppRecipient to,
   required WhatsAppText text,
   required SignIn signIn,
-}) => ProposedRequest(
+}) => ProposedRequest.change(
   _graph,
-  method: Method.post,
+  method: ChangingMethod.post,
   path: _messagesPath(from),
   signIn: signIn,
-  headers: const {'content-type': 'application/json; charset=utf-8'},
-  body: jsonEncode({
-    for (final MapEntry(:key, :value) in _chatFields(to).entries)
-      key.value: value,
-    'type': 'text',
-    'text': {'body': text.value},
-  }),
+  body: RequestBody(
+    jsonEncode({
+      for (final MapEntry(:key, :value) in _chatFields(to).entries)
+        key.value: value,
+      'type': 'text',
+      'text': {'body': text.value},
+    }),
+    ContentType.json,
+  ),
 );
 
 /// Where replies in a chat with [to] go: [from]'s messages path, with a
