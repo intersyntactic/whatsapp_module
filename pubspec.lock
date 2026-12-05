@@ -189,11 +189,11 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "3357d304595ac508fbaeca3eeda1c99891d28053"
-      resolved-ref: "3357d304595ac508fbaeca3eeda1c99891d28053"
+      ref: "2c959bc"
+      resolved-ref: "2c959bca7d129c7c5086429cf81e0ce0532c0836"
       url: "https://github.com/intersyntactic/conversation_vocabulary"
     source: git
-    version: "0.4.0"
+    version: "0.5.0"
   is_docking_station_api:
     dependency: "direct main"
     description:
@@ -278,10 +278,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_web_address_vocabulary
-      sha256: "25860bcb4c934b1ca99aae66bdbc532b9dcfdabee805bb020caef44218b3774f"
+      sha256: "8969394031187e9bfe3c00bd2d29681cc2bfc945320a227d4b4f2b3316906304"
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.4"
+    version: "0.2.0"
   is_web_request_vocabulary:
     dependency: "direct main"
     description:
