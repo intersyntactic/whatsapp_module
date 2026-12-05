@@ -90,4 +90,28 @@ void main() {
     expect(await request, isEmpty);
     await server.close();
   });
+
+  test('a connection with no time left writes nothing', () async {
+    final path = '${dir.path}/w.sock';
+    final server = await ServerSocket.bind(
+      InternetAddress(path, type: InternetAddressType.unix),
+      0,
+    );
+    final request = server.first.then(
+      (socket) => socket.fold<List<int>>([], (a, b) => a..addAll(b)),
+    );
+    final connected = await connectToUnixSocket(path);
+
+    final answer = await recordEvent(
+      path,
+      source: RelayedEventSource.parse('whatsapp')!,
+      bytes: Uint8List.fromList(utf8.encode('{"object":"x"}')),
+      timeout: Duration.zero,
+      connect: (_) => Future.value(connected),
+    );
+
+    expect(answer, isA<RecordUnanswered>());
+    expect(await request, isEmpty);
+    await server.close();
+  });
 }

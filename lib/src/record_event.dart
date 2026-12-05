@@ -90,7 +90,9 @@ Future<RecordAnswer> recordEvent(
     at: at ?? DateTime.now().toUtc(),
     bytes: bytes,
   );
-  final unanswered = RecordUnanswered('no answer within ${timeout.inSeconds}s');
+  final unanswered = RecordUnanswered(
+    'no answer within ${timeout.inMilliseconds}ms',
+  );
   final elapsed = Stopwatch()..start();
   final connecting = connect(socketPath);
   final Socket socket;
@@ -102,6 +104,13 @@ Future<RecordAnswer> recordEvent(
     return unanswered;
   } on SocketException catch (e) {
     return RecordUnanswered('socket: ${e.message}');
+  }
+  final left = timeout - elapsed.elapsed;
+  // With no time left, a write would flush before any deadline could stop
+  // it, and be recorded behind the unanswered this returns.
+  if (left <= Duration.zero) {
+    socket.destroy();
+    return unanswered;
   }
   try {
     socket
@@ -115,7 +124,7 @@ Future<RecordAnswer> recordEvent(
       return answer.isEmpty
           ? const RecordUnanswered('closed before answering')
           : RecordAnswer.read(answer);
-    }().timeout(timeout - elapsed.elapsed);
+    }().timeout(left);
   } on TimeoutException {
     return unanswered;
   } on SocketException catch (e) {
