@@ -189,8 +189,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "2c959bc"
-      resolved-ref: "2c959bca7d129c7c5086429cf81e0ce0532c0836"
+      ref: a12eb62
+      resolved-ref: a12eb62cd1fabab43d350a20e72e9894a7352529
       url: "https://github.com/intersyntactic/conversation_vocabulary"
     source: git
     version: "0.5.0"

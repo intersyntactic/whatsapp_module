@@ -32,5 +32,5 @@ dependency_overrides:
   is_conversation_vocabulary:
     git:
       url: https://github.com/intersyntactic/conversation_vocabulary
-      ref: 2c959bc
+      ref: a12eb62
   is_web_address_vocabulary: ^0.2.0

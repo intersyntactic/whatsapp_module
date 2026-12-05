@@ -159,11 +159,7 @@ void main() {
         expect(endpoint.origin, sent.origin);
         expect(endpoint.path, sent.path);
         expect(
-          {
-            for (final MapEntry(:key, :value)
-                in endpoint.pinned.mustEqual.entries)
-              key.value: value,
-          },
+          {for (final (name, value) in endpoint.pinned.pins) name.value: value},
           {
             for (final MapEntry(:key, :value) in JsonObject.decode(
               sent.body!,
