@@ -124,15 +124,14 @@ Meta's facts below are from its
    single budget: the body read gets 10 s, then each item's write gets 5 s
    in turn, so a batch of N items can take 10 s + 5 s × N:
    [#22](https://github.com/intersyntactic/whatsapp_module/issues/22).
-   A slow body gets no 408:
-   [#18](https://github.com/intersyntactic/whatsapp_module/issues/18).
 3. **The body cap and the write-rate bound.** The cap is 1 MiB, refused
    at the door when declared, while reading when not. Meta's payloads "can
    be up to 3 MB", so the cap refuses honest traffic:
    [#19](https://github.com/intersyntactic/whatsapp_module/issues/19).
    A body over the cap with no `Content-Length` crashes the handler, which
    answers nothing:
-   [#18](https://github.com/intersyntactic/whatsapp_module/issues/18).
+   [#18](https://github.com/intersyntactic/whatsapp_module/issues/18), fixed
+   by [#28](https://github.com/intersyntactic/whatsapp_module/pull/28).
    There is no write-rate bound:
    [#24](https://github.com/intersyntactic/whatsapp_module/issues/24).
 4. **A non-2xx.** Meta retries any answer other than 200 "with decreasing
