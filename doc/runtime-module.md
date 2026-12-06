@@ -292,13 +292,25 @@ conditions:
 Then rerunning setup without changing the manifest gets a duplicate for each marker. A
 marker is a root, though, so the logbook would accept one with different bytes as a
 second root, and that entry could never be removed: the module would exit 11 on every
-start until the logbook was replaced. So setup reads each marker kind before writing
-(its user has a `reads:` grant on them). If there is no marker, it writes one; the same
-bytes, it is done; different bytes, it fails its unit and writes nothing, because a range
-changes only through the upgrade step (open question 0). Fixing a failed setup means
-reverting the manifest; a second root can't be fixed. infra's writer does this as its
-`ensure` mode, which also retries a write whose result is unknown, since a retry either
-lands or comes back as a duplicate. The unit also sets
+start until the logbook was replaced. **The logbook refuses it: a `once:` line, a second
+prerequisite beside `extends:`**:
+
+    once: docking-station-set-up whatsapp-translator-started whatsapp-linked-translator-started
+
+The logbook accepts at most one entry of each kind a `once:` line names, from any writer
+by any path, and refuses a second as `refused once <existing id>`. Setup's user stays
+write-only. infra's writer runs setup in an `ensure` mode:
+- written, or `refused duplicate`: done;
+- `refused once` naming the id of its own bytes: done;
+- `refused once` naming any other id: fail the unit, because a range changes only through
+  the upgrade step (open question 0);
+- a result it never heard: write again, since a retry lands or comes back as a duplicate.
+
+Fixing a failed setup means reverting the manifest; a second root could never have been
+fixed. The runner's stop on a second marker (status 11, section 2) stays, as exit 12
+does: on a logbook with the rule, it means the logbook is not what this design assumes.
+The same line answers infra's long-open "a second start entry must be refused". The unit
+also sets
 `RemainAfterExit=yes`, so it stays active after it exits, and a relay or module unit
 restarting between reboots doesn't run it again.
 
@@ -385,16 +397,17 @@ Today the station used the events for two things, and neither needs a body:
   program (section 2). "Before the marker" is a fixed fact of the log, so every replay
   computes the same answers. Setup's user, not the module's, sends the marker's kind.
 
-The source set has five homes:
+The source set has six homes:
 - the station's configuration;
 - each module's sender line;
 - the station's `reads:` grant;
 - each module's own `reads:` grant;
-- each source's `extends:` line.
+- each source's `extends:` line;
+- each source's marker kind on the `once:` line.
 
 A check that they agree is the wrong shape, because it finds a disagreement after it is
 deployed. Instead, one manifest, which lists each source with its kinds, generates all
-five, so they can't disagree. A hand-written `extends:` line would bring back the
+six, so they can't disagree. A hand-written `extends:` line would bring back the
 disagreement the manifest exists to remove, and a missing one silently refuses every
 answer for its source. Infra owns it, since infra writes the logbook's tables and
 the units.
@@ -464,7 +477,8 @@ ruled these costs acceptable (6 Dec).
 3. Settled: an answer chains to its event, and the logbook holds one answer per event
    (section 3, confirmed by logbook-87). The `extends:` rule, keyed on the previous
    entry's kind, is a prerequisite: this wire ships only on a logbook created with it
-   (Nick, 6 Dec).
+   (Nick, 6 Dec). The `once:` line (section 4) is a prerequisite on the same terms, so
+   both reach logbook-87 as one release.
 4. The reply-writer side (airlock-60's task 132) is the same shape in the other direction,
    and waits on Nick's task 201 (whether a reply is sealed after a partial post) and on
    airlock_api's typed-Allow 0.32.0. It is not covered here.
