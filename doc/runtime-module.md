@@ -82,7 +82,9 @@ is about admission, not state.
 (`LogbookReader.subscribe(from:)`). A program that resumed would have to store its state
 as well as its position, and keep the two in step with the log across crashes. That is a
 second store that can disagree with the log. Replay costs one pass of the program's own
-two kinds per start, and the reader table (below) means it reads only those.
+two kinds per start, and the reader table (below) means it reads only those. That cost
+grows with the logbook, and it is bounded: a logbook lives until the next breaking
+upgrade, which starts a new one (section 5).
 
 ## 3. Answers the program won't write twice, and the one race it can't close
 
@@ -98,6 +100,11 @@ writer may commit it after the restarted program has caught up, and the program 
 writes a second answer to the same event. The station's first-answer-per-event rule is
 what makes this harmless, so that rule is load-bearing, not belt and braces.
 
+The suffix check in section 2 holds under this race. The late commit lands after the
+restarted program's answers, so it adds a duplicate, never a gap. The same holds when two
+instances overlap at a restart. So the check is about gaps only: tightening it into "no
+duplicate answers" would turn a harmless race into a stopped program.
+
 ## 4. Who may read and write what
 
 Each program runs as its own OS user:
@@ -108,7 +115,13 @@ Each program runs as its own OS user:
     reads:   whatsapp-linked-translator whatsapp-linked-event whatsapp-linked-translated
 
 The station reads `<source>-translated` for each source it admits, and `<source>-event`
-too, to check each answer's link. is_logbook_client 0.9.0 says is_logbook 0.7.0 already
+too. It needs the events for more than checking each answer's link. It decides only events
+after its start entry and judges "after" by the event's position, not the answer's
+(`service/lib/src/run.dart`). It also needs the events to see an unanswered one after a
+module has caught up. Its decisions are already keyed by the event's entry id, so an
+answer naming its event by hash fits them as they are; the answer's own id is only
+provenance. So the station keeps read access to raw relayed bodies, as it has today. A
+question for the temper: could that access narrow to entry ids and kinds only? is_logbook_client 0.9.0 says is_logbook 0.7.0 already
 checks readers against `reads:` lines, which is what
 https://github.com/intersyntactic/logbook/issues/31 asks for. Whether that issue is
 now closed by 0.7.0, and whether the deployed logbook is 0.7, is for the logbook session to
@@ -133,8 +146,10 @@ costs are acceptable is Nick's call.
 
 ## Open questions for the temper
 
-1. Is the runner docking_station_api's, or a package of its own? It needs the logbook
-   client, which docking_station_api doesn't depend on today.
+1. The runner is a package of its own, not part of docking_station_api: it needs the
+   logbook client, and a vocabulary that every module and the station depend on shouldn't
+   pull in a client (docking-station-20 and this module agree). What remains open is its
+   name and which session owns it.
 2. github-relay-f9's task 26 is settling the entry format, reader access and where a module
    keeps its read position. This proposal answers the last one with "nowhere", and should
    be checked against what task 26 decides.
