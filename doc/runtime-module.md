@@ -35,6 +35,7 @@ line is that event (section 3). Its body is one of:
     {"translated": <encodeTranslatedEvent(...)>}
     {"case": "nothing-to-admit"}
     {"case": "event-unreadable"}
+    {"case": "before-module-started"}   (section 4)
 
 - The body doesn't name its event. The station reads the event from the answer's previous
   line (`Entry.previous`), which the logbook checked, so no second copy of the link can
@@ -166,7 +167,12 @@ check a previous's kind (it can't read one) or walk a chain to its root. A squat
 stays unanswered until the fix lands, and the unanswered-event watcher (section 4) sees
 it. The station decides the squatter as whatever its own kind says. The fix is a logbook
 rule, `extends: <kind> <root kind…>`, saying which kind may extend a chain whose root is
-which kind. That is Nick's call, and logbook-87 is putting it to him.
+which kind. It generalises a rule the logbook already hard-codes for the airlock (an
+outcome extends a decision's chain and nothing else). Nick's ruling (6 Dec): yes, timed
+with the next breaking upgrade. Like the airlock's rule it holds from a logbook's first
+entry, so switching it on starts a fresh logbook. Each module then adds one line:
+
+    extends: whatsapp-translated whatsapp-event
 
 The suffix check in section 2 holds throughout: a refused retry adds nothing, so it can
 never create a gap. The check stays about gaps only.
@@ -175,10 +181,10 @@ never create a gap. The check stays about gaps only.
 
 Each program runs as its own OS user:
 
-    senders: whatsapp-translator        whatsapp-translated
-    reads:   whatsapp-translator        whatsapp-event whatsapp-translated
-    senders: whatsapp-linked-translator whatsapp-linked-translated
-    reads:   whatsapp-linked-translator whatsapp-linked-event whatsapp-linked-translated
+    senders: whatsapp-translator        whatsapp-translated whatsapp-translator-started
+    reads:   whatsapp-translator        whatsapp-event whatsapp-translated whatsapp-translator-started
+    senders: whatsapp-linked-translator whatsapp-linked-translated whatsapp-linked-translator-started
+    reads:   whatsapp-linked-translator whatsapp-linked-event whatsapp-linked-translated whatsapp-linked-translator-started
 
 **The station reads only `<source>-translated`, never a relayed event.** Translation is
 the boundary. A relayed body is outside input that only its module parses; the station
@@ -188,11 +194,23 @@ answer's entry (station doc, section 3).
 Today the station used the events for two things, and neither needs a body:
 
 - **Seeing an event with no answer.** That is a health check, not admission. The module
-  stops loudly on a gap (section 2), but a module that is down reports nothing. Who
-  watches is Nick's call. The check they need: every event has a decodable answer, the
-  unanswered events are a suffix younger than a stated bound, and any `AnswerUnreadable`
-  or `event-unreadable` pages someone. Comparing counts is the wrong check, since
-  duplicates and an all-unreadable source both fool it.
+  stops loudly on a gap (section 2), but a module that is down reports nothing. Nick's
+  ruling (6 Dec): systemd watches, and a failure pings Nick through the enspyr-infra
+  Telegram bot (the alert itself is for Nick and infra to settle). Each module program
+  runs as a systemd unit:
+  - A crash restarts it (`Restart=on-failure`).
+  - A deliberate stop (a gap, a changed translation, a foreign tip) exits with a code the
+    unit lists in `RestartPreventExitStatus=`. The unit then stays failed rather than
+    replaying the logbook in a loop.
+  - A hang is caught by `WatchdogSec=`, which the runner keeps fed while it reads.
+
+  A failed unit is the alert. This doesn't cover a module that runs but was never
+  configured, or whose reads grant is wrong. Catching that needs a watcher that reads both
+  events and answers, with the check: every event has a decodable answer, the unanswered
+  events are a suffix younger than a stated bound, and any `AnswerUnreadable` or
+  `event-unreadable` pages someone (comparing counts is the wrong check, since duplicates
+  and an all-unreadable source both fool it). That watcher is a later improvement, not a
+  prerequisite.
 - **Deciding only events after the station's start entry.** That filter goes: the station
   decides every answer in the logbook. It served two things that are gone: a translator
   learning state from pre-start events (state lives in the module now), and a station
@@ -201,10 +219,21 @@ Today the station used the events for two things, and neither needs a body:
   would lose a message: a module answering in the setup seconds before the start entry
   would have that answer ignored, and the module would never answer it again.
 
-  One case the filter used to cover is Nick's call: a source added to a logbook that has
-  been running for months would answer its whole archive, and the station would decide it
-  all. Either sources change only with a new logbook, which removes the case, or a module
-  answers the events from before its own first start as not admitted.
+  One case the filter used to cover: a relay that recorded for months before its
+  translator first ran would leave an archive, and without a filter the station would
+  decide all of it, so the bot would answer months-old messages. Nick's ruling (6 Dec):
+  the module handles it, not a fresh logbook, since that would wipe every other source's
+  state to add one. On its first run, a program writes a `<source>-translator-started`
+  entry: a root with a fixed body. Every event before that marker in log order is answered
+  `{"case": "before-module-started"}`, which the station decides not admitted. The
+  program still steps its state through those events, so it learns from its backlog
+  without acting on it. It is a separate case, not nothing-to-admit, because those events
+  may well hold something to admit.
+
+  The marker is what makes this safe across crashes and overlaps. Its bytes are always the
+  same, so a second marker from a crashed first run, or from an overlapping instance, gets
+  `refused duplicate`. And "before the marker" is a fixed fact of the log, so every replay
+  computes the same answers. The sender line gains the marker's kind.
 
 The source set lives in three places: the station's configuration, the module's sender
 line, and the station's reads grant. The station can't read its own grant, so a deploy
@@ -243,8 +272,8 @@ ruled these costs acceptable (6 Dec).
    keeps its read position. This proposal answers the last one with "nowhere", and should
    be checked against what task 26 decides.
 3. Settled: an answer chains to its event, and the logbook holds one answer per event
-   (section 3, confirmed by logbook-87). Still open: a logbook rule on which kind may
-   extend which, so another source's module can't take an event's tip.
+   (section 3, confirmed by logbook-87). The `extends:` rule closing the kind-blind tip
+   comes with the next breaking upgrade (Nick, 6 Dec).
 4. The reply-writer side (airlock-60's task 132) is the same shape in the other direction,
    and waits on Nick's task 201 (whether a reply is sealed after a partial post) and on
    airlock_api's typed-Allow 0.32.0. It is not covered here.
