@@ -53,15 +53,10 @@ line is that event (section 3). Its body is one of:
   `<source>-event` does for relayed events.
 
 The station side (docking-station-20's half,
-https://github.com/intersyntactic/docking_station/pull/99) takes the first answer per
-(source, event), and its decision names the answer's entry. It reads no relayed event
-(section 4), so it can't check that the named event exists. The answer's kind, vouched for
-by the sender table, says its source, and the hash is the module's own claim. Keying by
-source as well as hash is what keeps that claim inside the module's own source: keyed by
-hash alone, a WhatsApp module could claim a Teams event's hash first, and Teams' real
-answer would be dropped as a repeat. Within its own source, the claim is within the trust
-the module already has: a module trusted to say what was said in an event is trusted to
-say which event it was.
+https://github.com/intersyntactic/docking_station/pull/99) reads each answer's event from
+its previous line, and its decision names the answer's entry. The answer's kind, vouched
+for by the sender table, says its source. The logbook, not the station, holds one answer
+per event (section 3).
 
 An answer the station can't read gets a not-admitted decision (`AnswerUnreadable`). The
 station never stops for one module's bad entry. A second answer to one event can't be
@@ -90,6 +85,12 @@ and its own answers:
    stops and says so; it does not guess.
 4. **Answer the suffix**, in order, then **follow live**: each new event is stepped and
    answered as it arrives.
+
+**One step per event.** An event is stepped exactly once per run. During replay, the
+translation each step returns is kept with its event until caught up. For an unanswered
+event, that kept translation is what the program writes. It never steps the event again to
+get it, since stepping twice would apply that event to the state twice. A live event is
+stepped once, and that step's translation is its answer.
 
 A step that throws, or a relayed body the translator can't read, is answered
 `{"case": "event-unreadable"}` and the state is left as it was before that event. It is
@@ -124,7 +125,9 @@ the station never saw. So a translator's meaning is pinned for a logbook's lifet
 change of meaning is a breaking upgrade, which starts a new logbook. Instances that
 overlap at a restart run the same build for the same reason. The station and every module
 program also lock the same docking_station_api minor, checked at deploy, so a module can't
-write an answer the station is too old to read.
+write an answer the station is too old to read. At run time the runner also decodes each
+answer body with the shared decoder before sending it, and exits if that fails (status 14,
+section 4). An answer the station couldn't read is caught before it is written, not after.
 
 **An answer chains to its event**, and that makes a second answer impossible rather than
 harmless (confirmed by logbook-87). The answer's previous line is its `<source>-event`
@@ -165,8 +168,8 @@ own answer on a `whatsapp-event` id and take the tip. Two things narrow this:
 The runner never writes after a tip that isn't its own, though: such a tip stops it
 (above). So an answer's event is always its previous line, and the station never has to
 check a previous's kind (it can't read one) or walk a chain to its root. A squatted event
-stays unanswered until the fix lands, and the unanswered-event watcher (section 4) sees
-it. The station decides the squatter as whatever its own kind says. The fix is a logbook
+stays unanswered until the fix lands, and the runner exits 12 on it (section 4), so the
+unit fails and Nick hears. The station decides the squatter as whatever its own kind says. The fix is a logbook
 rule, `extends: <kind> <root kind…>`, saying which kind may extend a chain whose root is
 which kind. It generalises a rule the logbook already hard-codes for the airlock (an
 outcome extends a decision's chain and nothing else). Nick's ruling (6 Dec): yes, timed
@@ -207,6 +210,8 @@ Today the station used the events for two things, and neither needs a body:
     - **11, a changed translation:** on replay, or as a same-kind tip with a different body
       (section 3).
     - **12, a foreign tip:** a tip of another kind, or one the program can't read (section 3).
+    - **14, an answer that doesn't decode:** the body it built fails the shared decoder
+      (section 3). (13 is held for Nick's call D, a translator that throws.)
 
     The runner holds these as an enum, so each status is defined in one place.
 
@@ -247,9 +252,16 @@ Today the station used the events for two things, and neither needs a body:
   `refused duplicate`. And "before the marker" is a fixed fact of the log, so every replay
   computes the same answers. The sender line gains the marker's kind.
 
-The source set lives in three places: the station's configuration, the module's sender
-line, and the station's reads grant. The station can't read its own grant, so a deploy
-check confirms the three agree, beside the existing `subscribed_kinds` check.
+The source set has four homes:
+- the station's configuration;
+- each module's sender line;
+- the station's `reads:` grant;
+- each module's own `reads:` grant.
+
+A check that they agree is the wrong shape, because it finds a disagreement after it is
+deployed. Instead, one manifest, which lists each source with its kinds, generates all
+four, so they can't disagree. Infra owns it, since infra writes the logbook's tables and
+the units.
 
 is_logbook_client 0.9.0 says is_logbook 0.7.0 already
 checks readers against `reads:` lines, which is what
