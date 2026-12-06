@@ -199,9 +199,20 @@ Today the station used the events for two things, and neither needs a body:
   Telegram bot (the alert itself is for Nick and infra to settle). Each module program
   runs as a systemd unit:
   - A crash restarts it (`Restart=on-failure`).
-  - A deliberate stop (a gap, a changed translation, a foreign tip) exits with a code the
-    unit lists in `RestartPreventExitStatus=`. The unit then stays failed rather than
-    replaying the logbook in a loop.
+  - A deliberate stop exits with its own status, listed in `RestartPreventExitStatus=`, so
+    the unit stays failed rather than replaying the logbook in a loop. Each stop has its own
+    status, so the alert can say which it was:
+    - **10, a gap:** an unanswered event before an answered one (section 2).
+    - **11, a changed translation:** on replay, or as a same-kind tip with a different body
+      (section 3).
+    - **12, a foreign tip:** a tip of another kind, or one the program can't read (section 3).
+
+    The runner holds these as an enum, so each status is defined in one place.
+
+  Every intersyntactic unit sets `OnFailure=notify-failure@%n.service`, and a small
+  notifier sends the unit name and exit status through the bot (infra-a5's starting shape,
+  infra task 176). A deliberate stop counts as failed to systemd, so it reaches Nick too,
+  which is the point.
   - A hang is caught by `WatchdogSec=`, which the runner keeps fed while it reads.
 
   A failed unit is the alert. This doesn't cover a module that runs but was never
