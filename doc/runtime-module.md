@@ -92,12 +92,17 @@ event, that kept translation is what the program writes. It never steps the even
 get it, since stepping twice would apply that event to the state twice. A live event is
 stepped once, and that step's translation is its answer.
 
-A step that throws, or a relayed body the translator can't read, is answered
-`{"case": "event-unreadable"}` and the state is left as it was before that event. It is
-never a crash: a program that crashed on one event would replay the whole logbook on every
-restart and crash again at the same place. The station decides it not admitted and logs it
-at ERROR. It is a third case beside a translation and nothing-to-admit, because "this body
+A relayed body the translator reports it can't read is answered
+`{"case": "event-unreadable"}`, and the station decides it not admitted and logs it at
+ERROR. It is a third case beside a translation and nothing-to-admit, because "this body
 couldn't be read" is not "this body holds nothing to admit".
+
+**A step that throws is a bug, not unreadable input.** The program exits with status 13,
+and the unit stays failed, so Nick hears (Nick, 6 Dec). Answering a throw as
+`event-unreadable` would let a translator that throws on every event write a full set of
+answers, keep the watchdog fed and admit nothing, all while looking healthy. `step` is a
+pure function: it takes an unchangeable state and returns a new one, so a step that
+throws has changed nothing.
 
 **Redelivery** moves with the stepping. Today the station discards the state a step
 returns when the event translates to an (address, key) already seen
@@ -122,8 +127,23 @@ one, the program stops**, as it does on a gap. A difference means the module's c
 changed what an event means within one logbook. Continuing would step state with the new
 code beside answers the old code wrote, and the next live answer would come from a history
 the station never saw. So a translator's meaning is pinned for a logbook's lifetime: a
-change of meaning is a breaking upgrade, which starts a new logbook. Instances that
-overlap at a restart run the same build for the same reason. The station and every module
+change of meaning is a breaking upgrade, which starts a new logbook.
+
+**The pin is the module package's version range** (Nick, 6 Dec). Comparing answers can't
+catch every change of meaning. A new build can match every recorded answer while learning
+different state (Teams' Entra ids, Slack's own posts), and its next live answer then comes
+from a fork. So setup records each source's module version range in the logbook, as a
+caret range such as `is_whatsapp_module ^0.1.0`. On start, a program whose package version
+is outside that range exits 11.
+
+The range follows semver's existing rule. A changed translation is a breaking change for
+the station, so it gets a breaking bump, which falls outside the range and needs a new
+logbook. A patch, such as a relay fix that touches no translation, stays inside the range
+and runs on. Pinning the exact version would make every release, patches included,
+restart the whole system on a fresh logbook. whatsapp_module moves to 0.1.0 before it
+ships as a program, since in 0.0.x every bump counts as breaking. The answer comparison
+stays as the backstop for a change of meaning released as a patch. Instances that overlap
+at a restart are inside the same range for the same reason. The station and every module
 program also lock the same docking_station_api minor, checked at deploy, so a module can't
 write an answer the station is too old to read. At run time the runner also decodes each
 answer body with the shared decoder before sending it, and exits if that fails (status 14,
@@ -159,24 +179,28 @@ How the runner reads each refusal:
   program may read only its own two kinds, so an entry it can't read is the logbook saying
   "not yours".
 
-**Open hole: the tip rule doesn't check kinds.** Another source's module could write its
-own answer on a `whatsapp-event` id and take the tip. Two things narrow this:
-- A squatter needs a `reads:` grant on `whatsapp-event` to learn an event's id at all.
-- The squatter doesn't block the real answer, which could still be written after it
-  (logbook-87's correction).
+**Which kind may extend which: the `extends:` rule, a prerequisite.** The tip rule alone
+checks no kinds. Two things go wrong without a kind rule:
+- Another source's module could answer a `whatsapp-event` and take its tip.
+- A second answer could extend the first (event, then answer, then another answer). Its
+  previous is the first answer, not the event, so the station would decide it as a
+  fresh answer.
 
-The runner never writes after a tip that isn't its own, though: such a tip stops it
-(above). So an answer's event is always its previous line, and the station never has to
-check a previous's kind (it can't read one) or walk a chain to its root. A squatted event
-stays unanswered until the fix lands, and the runner exits 12 on it (section 4), so the
-unit fails and Nick hears. The station decides the squatter as whatever its own kind says. The fix is a logbook
-rule, `extends: <kind> <root kind…>`, saying which kind may extend a chain whose root is
-which kind. It generalises a rule the logbook already hard-codes for the airlock (an
-outcome extends a decision's chain and nothing else). Nick's ruling (6 Dec): yes, timed
-with the next breaking upgrade. Like the airlock's rule it holds from a logbook's first
-entry, so switching it on starts a fresh logbook. Each module then adds one line:
+The logbook closes both with a table line keyed on the **previous entry's kind**
+(Nick, 6 Dec):
 
     extends: whatsapp-translated whatsapp-event
+
+A `whatsapp-translated` entry may extend only a `whatsapp-event`. No line names
+`whatsapp-translated` as something to extend, so nothing may extend an answer: an answer
+is the end of its chain. This generalises a rule the logbook already hard-codes for the
+airlock (an outcome extends a decision's chain and nothing else).
+
+Like the airlock's rule, it holds from a logbook's first entry. **This wire ships only on a
+logbook created with the rule**, so a squat or a grandchild answer can never be written,
+and the station can rely on "an answer's event is its previous line" without checking.
+The runner still exits 12 on a tip that isn't its own: with the rule in force, that means
+the logbook is not what this design assumes.
 
 The suffix check in section 2 holds throughout: a refused retry adds nothing, so it can
 never create a gap. The check stays about gaps only.
@@ -185,10 +209,15 @@ never create a gap. The check stays about gaps only.
 
 Each program runs as its own OS user:
 
-    senders: whatsapp-translator        whatsapp-translated whatsapp-translator-started
+    senders: whatsapp-translator        whatsapp-translated
     reads:   whatsapp-translator        whatsapp-event whatsapp-translated whatsapp-translator-started
-    senders: whatsapp-linked-translator whatsapp-linked-translated whatsapp-linked-translator-started
+    senders: whatsapp-linked-translator whatsapp-linked-translated
     reads:   whatsapp-linked-translator whatsapp-linked-event whatsapp-linked-translated whatsapp-linked-translator-started
+    extends: whatsapp-translated        whatsapp-event
+    extends: whatsapp-linked-translated whatsapp-linked-event
+
+Setup's user sends the `-translator-started` markers and the recorded version range
+(section 4, below; section 3).
 
 **The station reads only `<source>-translated`, never a relayed event.** Translation is
 the boundary. A relayed body is outside input that only its module parses; the station
@@ -207,11 +236,13 @@ Today the station used the events for two things, and neither needs a body:
     the unit stays failed rather than replaying the logbook in a loop. Each stop has its own
     status, so the alert can say which it was:
     - **10, a gap:** an unanswered event before an answered one (section 2).
-    - **11, a changed translation:** on replay, or as a same-kind tip with a different body
+    - **11, a changed translation:** its package version is outside the logbook's recorded
+      range, or an answer differs on replay, or a same-kind tip has a different body
       (section 3).
     - **12, a foreign tip:** a tip of another kind, or one the program can't read (section 3).
+    - **13, a step that threw:** a bug in the translator (section 2).
     - **14, an answer that doesn't decode:** the body it built fails the shared decoder
-      (section 3). (13 is held for Nick's call D, a translator that throws.)
+      (section 3).
 
     The runner holds these as an enum, so each status is defined in one place.
 
@@ -238,19 +269,26 @@ Today the station used the events for two things, and neither needs a body:
 
   One case the filter used to cover: a relay that recorded for months before its
   translator first ran would leave an archive, and without a filter the station would
-  decide all of it, so the bot would answer months-old messages. Nick's ruling (6 Dec):
-  the module handles it, not a fresh logbook, since that would wipe every other source's
-  state to add one. On its first run, a program writes a `<source>-translator-started`
-  entry: a root with a fixed body. Every event before that marker in log order is answered
-  `{"case": "before-module-started"}`, which the station decides not admitted. The
-  program still steps its state through those events, so it learns from its backlog
-  without acting on it. It is a separate case, not nothing-to-admit, because those events
-  may well hold something to admit.
+  decide all of it, so the bot would answer months-old messages. It is not solved by a
+  fresh logbook per source, since that would wipe every other source's state to add one
+  (Nick, 6 Dec).
 
-  The marker is what makes this safe across crashes and overlaps. Its bytes are always the
-  same, so a second marker from a crashed first run, or from an overlapping instance, gets
-  `refused duplicate`. And "before the marker" is a fixed fact of the log, so every replay
-  computes the same answers. The sender line gains the marker's kind.
+  The fix is a `<source>-translator-started` marker: a root entry with a fixed body that
+  means "this source is configured". **Setup writes it, never the module** (Nick, 6 Dec).
+  For the sources a logbook starts with, setup writes the markers as the logbook's first
+  entries. A source added later gets its marker from the add-source step, before its relay
+  may write. A program that finds no marker for its source waits for one. Every event
+  before the marker in log order is answered `{"case": "before-module-started"}`, which
+  the station decides not admitted. The program still steps its state through those
+  events, so it learns from a backlog without acting on it. It is a separate case, not
+  nothing-to-admit, because those events may well hold something to admit.
+
+  Setup, not the module, because on a fresh logbook every module is on its first run. If
+  each module wrote its own marker when it first started, anything relayed before then
+  would be dropped, with every check passing. The marker's bytes never change, so a second
+  copy gets `refused duplicate`. "Before the marker" is a fixed fact of the log, so every
+  replay computes the same answers. Setup's user, not the module's, sends the marker's
+  kind.
 
 The source set has four homes:
 - the station's configuration;
@@ -296,8 +334,9 @@ ruled these costs acceptable (6 Dec).
    keeps its read position. This proposal answers the last one with "nowhere", and should
    be checked against what task 26 decides.
 3. Settled: an answer chains to its event, and the logbook holds one answer per event
-   (section 3, confirmed by logbook-87). The `extends:` rule closing the kind-blind tip
-   comes with the next breaking upgrade (Nick, 6 Dec).
+   (section 3, confirmed by logbook-87). The `extends:` rule, keyed on the previous
+   entry's kind, is a prerequisite: this wire ships only on a logbook created with it
+   (Nick, 6 Dec).
 4. The reply-writer side (airlock-60's task 132) is the same shape in the other direction,
    and waits on Nick's task 201 (whether a reply is sealed after a partial post) and on
    airlock_api's typed-Allow 0.32.0. It is not covered here.
