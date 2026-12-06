@@ -17,7 +17,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:is_docking_station_api/is_docking_station_api.dart'
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show RelayedEventSource, encodeRelayedEvent;
 
 /// What the writer said became of one event.
@@ -30,7 +30,7 @@ sealed class RecordAnswer {
   /// reading drops by key; reading an answer it can't read as recorded
   /// could lose one.
   static RecordAnswer read(String line) => switch (line.split(' ')) {
-    ['ok', final hash] when _hex.hasMatch(hash) => Recorded(hash),
+    ['ok', final hash] when _hex.hasMatch(hash) => const Recorded(),
     ['refused', final why, ...final rest] => RecordRefused(
       [why, ...rest].join(' '),
     ),
@@ -45,10 +45,7 @@ sealed class RecordAnswer {
 
 /// Recorded: Meta may be told it arrived.
 final class Recorded extends RecordAnswer {
-  const Recorded(this.entry);
-
-  /// The entry's hash, in hex.
-  final String entry;
+  const Recorded();
 }
 
 /// Refused before anything was added. A refusal of the kind itself means
@@ -86,35 +83,59 @@ Future<RecordAnswer> recordEvent(
   required Uint8List bytes,
   DateTime? at,
   Duration timeout = const Duration(seconds: 5),
+  Future<Socket> Function(String socketPath) connect = connectToUnixSocket,
 }) async {
   final (kind, entry) = encodeRelayedEvent(
     source,
     at: at ?? DateTime.now().toUtc(),
     bytes: bytes,
   );
-  Socket? socket;
+  final unanswered = RecordUnanswered(
+    'no answer within ${timeout.inMilliseconds}ms',
+  );
+  final elapsed = Stopwatch()..start();
+  final connecting = connect(socketPath);
+  final Socket socket;
   try {
+    socket = await connecting.timeout(timeout);
+  } on TimeoutException {
+    // A connection that lands after the deadline is closed unwritten.
+    connecting.then((late) => late.destroy(), onError: (_) {}).ignore();
+    return unanswered;
+  } on SocketException catch (e) {
+    return RecordUnanswered('socket: ${e.message}');
+  }
+  final left = timeout - elapsed.elapsed;
+  // With no time left, a write would flush before any deadline could stop
+  // it, and be recorded behind the unanswered this returns.
+  if (left <= Duration.zero) {
+    socket.destroy();
+    return unanswered;
+  }
+  try {
+    socket
+      ..add(utf8.encode('${kind.name}\n-\n'))
+      ..add(entry);
     return await () async {
-      socket = await Socket.connect(
-        InternetAddress(socketPath, type: InternetAddressType.unix),
-        0,
-      );
-      socket!
-        ..add(utf8.encode('${kind.name}\n-\n'))
-        ..add(entry);
       // The writer reads the request to its end: closing the write side is
       // what tells it the request is whole.
-      await socket!.close();
-      final answer = (await utf8.decoder.bind(socket!).join()).trim();
+      await socket.close();
+      final answer = (await utf8.decoder.bind(socket).join()).trim();
       return answer.isEmpty
           ? const RecordUnanswered('closed before answering')
           : RecordAnswer.read(answer);
-    }().timeout(timeout);
+    }().timeout(left);
   } on TimeoutException {
-    return RecordUnanswered('no answer within ${timeout.inSeconds}s');
+    return unanswered;
   } on SocketException catch (e) {
     return RecordUnanswered('socket: ${e.message}');
   } finally {
-    socket?.destroy();
+    socket.destroy();
   }
 }
+
+/// Connects to the Unix socket at [socketPath].
+Future<Socket> connectToUnixSocket(String socketPath) => Socket.connect(
+  InternetAddress(socketPath, type: InternetAddressType.unix),
+  0,
+);

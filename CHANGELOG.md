@@ -4,6 +4,30 @@ Each version is tagged `is_whatsapp_module-vX.Y.Z` (annotated) on main.
 From 0.0.7 each is also published on pub.dev; earlier versions are tags
 only, pinned by git.
 
+## 0.0.8
+
+- Moves to is_docking_station_api ^0.21.0, is_airlock_api ^0.31.0,
+  is_conversation_vocabulary ^0.5.1, is_web_request_vocabulary ^0.5.0,
+  is_web_address_vocabulary ^0.2.0 and is_logbook_format ^0.3.0 (dev).
+  Takes is_relayed_event_vocabulary ^0.2.0 directly, where
+  `RelayedEventSource` and `encodeRelayedEvent` now live.
+- Removes `whatsappReplyEndpoint`, and a Cloud message is said with no
+  reply endpoint. WhatsApp's message body nests its text, which no reply
+  endpoint in is_conversation_vocabulary 0.5 can express, so the Cloud
+  route has no replies until its writer has its own body shape.
+- `Recorded` carries no entry hash; nothing read it.
+- `recordEvent` takes the function it connects with (default
+  `connectToUnixSocket`), and writes only on a connection made within its
+  deadline; one that lands after it is closed unwritten.
+- `whatsappTextRequest` is a `ProposedRequest.change` whose body carries
+  its content type, `application/json` (was a
+  `content-type: application/json; charset=utf-8` header).
+- The Cloud relay answers a body over its cap that has no declared
+  length, instead of crashing the handler and leaving the sender with no
+  answer.
+- The README checks the Cloud relay against is_relay's "What a source
+  must supply" list, with one issue per gap.
+
 ## 0.0.7
 
 - Owns the linked entry types (`LinkedEntry`, `LinkedChat`, `LinkedSender`

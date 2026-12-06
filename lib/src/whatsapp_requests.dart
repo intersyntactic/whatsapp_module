@@ -13,9 +13,9 @@ import 'dart:convert';
 
 import 'package:characters/characters.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show PinnedBodyFields, RepliesWithPinnedBodyFields, ReplyContent, ReplyText;
+    show ReplyContent, ReplyText;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
-    show Method, ProposedRequest;
+    show ChangingMethod, ContentType, ProposedRequest, RequestBody;
 import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart' show SignIn;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show Origin, PathPrefix, WebPath;
@@ -40,46 +40,22 @@ ProposedRequest whatsappTextRequest({
   required WhatsAppRecipient to,
   required WhatsAppText text,
   required SignIn signIn,
-}) => ProposedRequest(
+}) => ProposedRequest.change(
   _graph,
-  method: Method.post,
+  method: ChangingMethod.post,
   path: _messagesPath(from),
   signIn: signIn,
-  headers: const {'content-type': 'application/json; charset=utf-8'},
-  body: jsonEncode({
-    ..._chatFields(to),
-    'type': 'text',
-    'text': {'body': text.value},
-  }),
+  body: RequestBody(
+    jsonEncode({
+      'messaging_product': 'whatsapp',
+      'recipient_type': to._kind,
+      'to': to._id,
+      'type': 'text',
+      'text': {'body': text.value},
+    }),
+    ContentType.json,
+  ),
 );
-
-/// Where replies in a chat with [to] go: [from]'s messages path, with a
-/// body naming exactly [to] and carrying nothing but a message besides.
-/// Any other top-level field is refused, so a way of naming a recipient
-/// Meta adds later, or `recipient` (a user id, which Meta ranks below
-/// `to`), can't send a reply elsewhere.
-RepliesWithPinnedBodyFields whatsappReplyEndpoint({
-  required PhoneNumberId from,
-  required WhatsAppRecipient to,
-}) => RepliesWithPinnedBodyFields.at(
-  origin: _graph,
-  path: _messagesPath(from),
-  pinned: PinnedBodyFields.allowingOnly(
-    _chatFields(to),
-    otherFields: _messageFields,
-  )!,
-)!;
-
-/// The fields a text message adds to [_chatFields]. A new kind of message
-/// adds its fields here, or its replies are refused.
-const _messageFields = {'type', 'text'};
-
-/// The fields that name the chat a message goes to.
-Map<String, String> _chatFields(WhatsAppRecipient to) => {
-  'messaging_product': 'whatsapp',
-  'recipient_type': to._kind,
-  'to': to._id,
-};
 
 WebPath _messagesPath(PhoneNumberId from) =>
     WebPath.parse('/$graphVersion/${from.value}/messages')!;

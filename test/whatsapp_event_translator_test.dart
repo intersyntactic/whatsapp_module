@@ -3,7 +3,8 @@ import 'dart:typed_data';
 
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_docking_station_api/is_docking_station_api.dart';
-import 'package:is_logbook_format/is_logbook_format.dart';
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
+import 'package:is_content_id/is_content_id.dart';
 import 'package:is_whatsapp_module/is_whatsapp_module.dart';
 import 'package:test/test.dart';
 
@@ -50,13 +51,8 @@ void main() {
     expect(said.addressedTo?.value, 'whatsapp:number:$ourPhoneId');
     expect(said.conversationKind, ConversationKind.groupChat);
     expect(said.forTheAgent, WhetherForTheAgent.notKnown);
-    expect(
-      said.replyEndpoint,
-      whatsappReplyEndpoint(
-        from: PhoneNumberId.parse(ourPhoneId)!,
-        to: WhatsAppRecipient.group(GroupId.parse(groupId)!),
-      ),
-    );
+    // No reply endpoint can express WhatsApp's nested message body yet.
+    expect(said.replyEndpoint, isNull);
     expect(said.key.value, 'wamid.A');
     expect(said.node.author.value, 'whatsapp:user:AU.1234567890123456789');
     expect(said.node.source.value, 'wamid.A');
@@ -76,13 +72,7 @@ void main() {
     );
     expect(said.conversationKind, ConversationKind.oneToOne);
     expect(said.forTheAgent, WhetherForTheAgent.everyMessageHereIsForTheAgent);
-    expect(
-      said.replyEndpoint,
-      whatsappReplyEndpoint(
-        from: PhoneNumberId.parse(ourPhoneId)!,
-        to: WhatsAppRecipient.person(WhatsAppPhoneNumber.parse('61400000000')!),
-      ),
-    );
+    expect(said.replyEndpoint, isNull);
   });
 
   test('a group id that is not one is nothing to admit, never a chat', () {
@@ -109,18 +99,6 @@ void main() {
       expect(WhatsAppDelivery.parse(body)!.messages.single.sentAt, isNull);
     });
   }
-
-  test('a person with no phone number to reply to has no endpoint', () {
-    final said = saidOf(
-      run([
-        webhookBody([
-          textMessageChange(id: 'wamid.A', inGroup: false, from: null),
-        ]),
-      ]).single,
-    );
-    expect(said.conversationKind, ConversationKind.oneToOne);
-    expect(said.replyEndpoint, isNull);
-  });
 
   test('a reply names who wrote what it quotes, once that was seen', () {
     final [_, reply] = run([

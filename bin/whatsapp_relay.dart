@@ -20,7 +20,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:is_docking_station_api/is_docking_station_api.dart'
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show RelayedEventSource;
 import 'package:is_whatsapp_module/is_whatsapp_module.dart';
 

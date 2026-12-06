@@ -18,7 +18,7 @@ void main() {
   setUp(() async {
     logged = [];
     recorded = [];
-    nextAnswer = () => const Recorded('abc123');
+    nextAnswer = () => const Recorded();
     final relay = WhatsAppRelay(
       secret: MetaAppSecret.parse(testSecret)!,
       verifyToken: WebhookVerifyToken.parse('the-verify-token')!,
@@ -135,9 +135,8 @@ void main() {
         textMessageChange(id: 'wamid.B'),
       ]);
       var calls = 0;
-      nextAnswer = () => ++calls == 2
-          ? const RecordFailed('disk full')
-          : const Recorded('abc123');
+      nextAnswer = () =>
+          ++calls == 2 ? const RecordFailed('disk full') : const Recorded();
       return () async {
         expect(await post(body, signature: metaSignature(body)), 500);
         expect(recorded, hasLength(1));
@@ -173,7 +172,7 @@ void main() {
       nextAnswer = () => const RecordUnanswered('socket: gone');
       expect(await post(body, signature: metaSignature(body)), 500);
       expect(recorded, isEmpty);
-      nextAnswer = () => const Recorded('abc123');
+      nextAnswer = () => const Recorded();
       expect(await post(body, signature: metaSignature(body)), 200);
       expect(recorded, hasLength(1));
     });
@@ -210,7 +209,7 @@ void main() {
         phoneNumberId: PhoneNumberId.parse(ourPhoneId)!,
         record: (body) async {
           written.add(body);
-          return const Recorded('abc123');
+          return const Recorded();
         },
         maxBodyBytes: 1024,
         bodyTimeout: const Duration(milliseconds: 300),

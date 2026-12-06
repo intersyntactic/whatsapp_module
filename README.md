@@ -27,9 +27,12 @@ terms and messaging policies govern it instead.
 WhatsApp reaches intersyntactic two ways, and this module serves both.
 
 - **The Cloud API**, Meta's Business API. Messages come in through the relay
-  here. Replies go out as web requests (`lib/src/whatsapp_requests.dart`)
-  that the airlock grants and the web request driver signs with a
-  `bearer-token` sign-in. Its Groups API needs an Official Business Account,
+  here. A send is a web request (`lib/src/whatsapp_requests.dart`) that
+  the airlock grants and the web request driver signs with a
+  `bearer-token` sign-in. A message carries no reply endpoint yet:
+  WhatsApp's body nests its text, which no reply endpoint can express, so
+  nothing replies on this route until the Cloud reply writer has its own
+  body shape. Its Groups API needs an Official Business Account,
   so without one this route serves one-to-one chats.
 - **A linked device**,
   [whatsapp_linked_device](https://github.com/intersyntactic/whatsapp_linked_device):
@@ -39,9 +42,10 @@ WhatsApp reaches intersyntactic two ways, and this module serves both.
   here nor go out through the web request driver.
 
 What both share: recording each event to the logbook
-(`lib/src/record_event.dart`), dropping repeats by message id, and the
-translator the docking station will get (`WhatsAppEventTranslator`, still to
-come, against `is_docking_station_api` 0.4.0).
+(`lib/src/record_event.dart`) and dropping repeats by message id. Each
+route has its own translator for the docking station:
+`WhatsAppEventTranslator` for the Cloud route and `LinkedEventTranslator`
+for the linked device.
 
 ## Sending through the Cloud API
 
