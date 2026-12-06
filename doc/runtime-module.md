@@ -139,7 +139,15 @@ Today the station used the events for two things, and neither needs a body:
     logbook is created, before any relay may write. The station then judges by the answer's
     position alone.
 
-  Proposed: (c) if provisioning can promise that order, else (b).
+  Agreed with docking-station-20: (c), as a rule rather than an ordering infra must keep.
+  The station decides every answer whose entry comes after its start entry, and the event's
+  position doesn't enter into it. The old rule served two things that are gone: a
+  translator learning state from pre-start events (state lives in the module now), and a
+  station joining a logbook that already had history (each breaking upgrade starts a fresh
+  logbook, and the start entry is written at setup). If a relay writes before the start
+  entry, a message sent in those setup seconds is answered after start and decided. It is a
+  real message to the bot, so deciding it is correct, not a leak. (a) and (b) are not
+  needed. (b) would also have coupled every module to the station's start kind.
 
 is_logbook_client 0.9.0 says is_logbook 0.7.0 already
 checks readers against `reads:` lines, which is what
