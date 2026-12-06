@@ -293,7 +293,8 @@ Then rerunning setup without changing the manifest gets a duplicate for each mar
 marker is a root, though, so the logbook would accept one with different bytes as a
 second root, and that entry could never be removed: the module would exit 11 on every
 start until the logbook was replaced. **The logbook refuses it: a `once:` line, a second
-prerequisite beside `extends:`**:
+prerequisite beside `extends:`** (proposed by infra-a5, not yet ruled by Nick; logbook-87
+is putting it to him for is_logbook 0.10.0):
 
     once: docking-station-set-up whatsapp-translator-started whatsapp-linked-translator-started
 
@@ -481,8 +482,8 @@ ruled these costs acceptable (6 Dec).
 3. Settled: an answer chains to its event, and the logbook holds one answer per event
    (section 3, confirmed by logbook-87). The `extends:` rule, keyed on the previous
    entry's kind, is a prerequisite: this wire ships only on a logbook created with it
-   (Nick, 6 Dec). The `once:` line (section 4) is a prerequisite on the same terms, so
-   both reach logbook-87 as one release.
+   (Nick, 6 Dec). The `once:` line (section 4) is proposed as a prerequisite on the same
+   terms, in the same is_logbook release; Nick hasn't ruled it yet.
 4. The reply-writer side (airlock-60's task 132) is the same shape in the other direction,
    and waits on Nick's task 201 (whether a reply is sealed after a partial post) and on
    airlock_api's typed-Allow 0.32.0. It is not covered here.
