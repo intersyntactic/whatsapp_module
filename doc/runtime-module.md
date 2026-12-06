@@ -299,11 +299,15 @@ prerequisite beside `extends:`**:
 
 The logbook accepts at most one entry of each kind a `once:` line names, from any writer
 by any path, and refuses a second as `refused once <existing id>`. Setup's user stays
-write-only. infra's writer runs setup in an `ensure` mode:
+write-only. Identical bytes are answered `refused duplicate` before the `once:` check, so
+`refused once` always means different bytes. While the logbook has a hole (an entry whose
+bytes or kind it has lost), a write of a `once:` kind is answered `refused hole <id>`, so
+a lost marker can't let a second one in. infra's writer runs setup in an `ensure` mode
+(is_logbook 0.10.0 carries both rules):
 - written, or `refused duplicate`: done;
-- `refused once` naming the id of its own bytes: done;
-- `refused once` naming any other id: fail the unit, because a range changes only through
-  the upgrade step (open question 0);
+- `refused once`: fail the unit, because a range changes only through the upgrade step
+  (open question 0);
+- `refused hole`: fail the unit; the logbook must be healed first;
 - a result it never heard: write again, since a retry lands or comes back as a duplicate.
 
 Fixing a failed setup means reverting the manifest; a second root could never have been
