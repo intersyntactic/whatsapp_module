@@ -279,6 +279,15 @@ marker are acknowledged. Every relay unit and every module unit has `After=` and
 step is the same: a one-shot unit that writes the new marker, which the new relay's unit
 requires.
 
+Setup runs again after every reboot, against a logbook it has already set up, so it must
+be safe to run twice. It reads `refused duplicate` as "already written", just as the
+runner does (section 3). A marker's bytes come only from the manifest, so rerunning
+setup without changing the manifest gets a duplicate for each one. A rerun after the
+manifest's range changed would write a second marker, which stops the module with 11: a
+range changes only through the upgrade step (open question 0). The unit also sets
+`RemainAfterExit=yes`, so it stays active after it exits, and a relay or module unit
+restarting between reboots doesn't run it again.
+
 **The station reads only `<source>-translated`, never a relayed event.** Translation is
 the boundary. A relayed body is outside input that only its module parses; the station
 read raw bodies before only because it ran the translators itself. A decision names the
