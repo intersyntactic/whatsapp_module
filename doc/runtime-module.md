@@ -1,9 +1,11 @@
 # A translator as a program: the module side of the runtime-module wire
 
 Status: proposal, not built. The module side of the runtime-module design; the station
-side is https://github.com/intersyntactic/docking_station/pull/99. Round 1 of the joint
-/design-temper returned RECAST (4 of 4), and its folds and Nick's rulings of 6 Dec are in
-both docs. Round 2 is next. Nothing is built on this wire until a round returns SOUND.
+side is https://github.com/intersyntactic/docking_station/pull/99. The joint
+/design-temper ran three rounds, each RECAST (4 of 4) with no finding against the frame.
+The folds of all three, and Nick's rulings of 6 Dec, are in both docs. Three RECASTs do
+not make SOUND, so the design is provisional; what it needs before anything is built on
+this wire is in "Open questions" at the end.
 
 ## What changes
 
@@ -65,9 +67,14 @@ written at all (section 3).
 ## 2. What it reads, and how it rebuilds on start
 
 The program keeps no file, no database and no read position. The logbook is its only
-store. On every start it subscribes from the beginning to two kinds, its source's events
-and its own answers:
+store. On every start it subscribes from the beginning to three kinds: its source's
+events, its own answers, and its source's `<source>-translator-started` marker (section 4).
 
+0. **The marker.** Its body carries the module's caret range (section 3). When the marker
+   arrives, the program checks its own package version against that range and exits 11
+   if it is outside. A second `<source>-translator-started` entry is a second root with
+   different bytes (identical bytes would be `refused duplicate`), so it also stops the
+   program with 11: one source cannot have two start positions or two ranges.
 1. **Replay.** For each `<source>-event`, in log order, it steps the translator's state.
    It steps every event, answered or not. A translator's state comes from its input, and
    not only from what it admitted: Teams learns Entra ids from any event that names one
@@ -75,8 +82,9 @@ and its own answers:
    admits (`SlackEventTranslatorState`). So state can't be rebuilt from the module's
    answers alone. (WhatsApp's could: `WhatsAppMessageAuthors` only remembers authors of
    messages it admitted. But the runner is for every module.)
-2. **Matching.** Each `<source>-translated` entry read marks its event answered.
-3. **Caught up.** Both kinds come through one subscription, in the logbook's one order,
+2. **Matching.** Each `<source>-translated` entry read marks its event answered, after
+   the comparison in section 3.
+3. **Caught up.** All three kinds come through one subscription, in the logbook's one order,
    and the subscription's `CaughtUp` item is the boundary: every entry before it is
    replay, every entry after it is live. At that point the events with no answer must be
    a suffix of the events: the program writes in log order and waits for each write's
@@ -84,18 +92,35 @@ and its own answers:
    something other than this program wrote, or the log is not what it thinks. The program
    stops and says so; it does not guess.
 4. **Answer the suffix**, in order, then **follow live**: each new event is stepped and
-   answered as it arrives.
+   answered as it arrives. **Nothing is written before the marker has been seen.** Events
+   stepped before it keep their order and get their answers once it arrives. A program
+   that has caught up and still has no marker exits 15 after a minute (section 4):
+   setup writes every marker before any relay or module unit starts, so a missing marker
+   means the source was never configured, its kind is mistyped, or its reads grant is
+   wrong.
 
-**One step per event.** An event is stepped exactly once per run. During replay, the
-translation each step returns is kept with its event until caught up. For an unanswered
-event, that kept translation is what the program writes. It never steps the event again to
-get it, since stepping twice would apply that event to the state twice. A live event is
-stepped once, and that step's translation is its answer.
+**One answer function.** An event's answer is one function of two things: what its step
+returned, and whether the event comes before the marker in log order. Before the marker,
+the answer is `{"case": "before-module-started"}` whatever the step returned. After it,
+the step's result decides: a translation, nothing-to-admit, or event-unreadable. The
+bytes this function produces are the only answer bytes there are: the program keeps
+them, writes them, and compares them with a recorded answer (section 3). There is no
+second producer whose output has to agree with the first.
 
-A relayed body the translator reports it can't read is answered
-`{"case": "event-unreadable"}`, and the station decides it not admitted and logs it at
-ERROR. It is a third case beside a translation and nothing-to-admit, because "this body
-couldn't be read" is not "this body holds nothing to admit".
+**One step per event.** An event is stepped exactly once per run. During replay, each
+step's result is kept with its event until that event's answer is read, compared and
+matched, and then released, so replay holds only the unanswered events, not the whole
+history. For an unanswered event, the answer built from that kept result is what the
+program writes. It never steps the event again to get it, since stepping twice would apply
+that event to the state twice. A live event is stepped once, and that step's result gives
+its answer.
+
+**Unreadable is a step outcome.** `TranslatesRelayedEvents.step` gains a third result
+beside a translation and nothing-to-admit: "I can't read this body". That result, and
+only that result, is answered `{"case": "event-unreadable"}`; the station decides it not
+admitted and logs it at ERROR. It is its own case because "this body couldn't be read" is
+not "this body holds nothing to admit". The interface change reaches every module that
+implements `step` (station doc, section 7).
 
 **A step that throws is a bug, not unreadable input.** The program exits with status 13,
 and the unit stays failed, so Nick hears (Nick, 6 Dec). Answering a throw as
@@ -115,15 +140,20 @@ is about admission, not state.
 (`LogbookReader.subscribe(from:)`). A program that resumed would have to store its state
 as well as its position, and keep the two in step with the log across crashes. That is a
 second store that can disagree with the log. Replay costs one pass of the program's own
-two kinds per start, and the reader table (below) means it reads only those. That cost
+three kinds per start, and the reader table (below) means it reads only those. That cost
 grows with the logbook, and it is bounded: a logbook lives until the next breaking
 upgrade, which starts a new one (section 5).
 
 ## 3. One answer per event, held by the logbook
 
-On replay the program recomputes a translation for every event, answered ones included,
-and writes only for the unanswered. **If a recomputed translation differs from the recorded
-one, the program stops**, as it does on a gap. A difference means the module's code
+On replay the program recomputes the answer for every event, answered ones included, with
+the one answer function of section 2, and writes only for the unanswered. It compares
+answers, never raw translations: a pre-marker event's recorded answer is
+`before-module-started`, and comparing it with the event's translation would stop an
+unchanged build on its next start. An answer read before the marker has been seen cannot
+have come from this program, which writes nothing before then, so it stops the program
+with 11. **If a recomputed answer differs from the recorded one, the program stops**, as
+it does on a gap. A difference means the module's code
 changed what an event means within one logbook. Continuing would step state with the new
 code beside answers the old code wrote, and the next live answer would come from a history
 the station never saw. So a translator's meaning is pinned for a logbook's lifetime: a
@@ -132,9 +162,16 @@ change of meaning is a breaking upgrade, which starts a new logbook.
 **The pin is the module package's version range** (Nick, 6 Dec). Comparing answers can't
 catch every change of meaning. A new build can match every recorded answer while learning
 different state (Teams' Entra ids, Slack's own posts), and its next live answer then comes
-from a fork. So setup records each source's module version range in the logbook, as a
-caret range such as `is_whatsapp_module ^0.1.0`. On start, a program whose package version
-is outside that range exits 11.
+from a fork. So the marker setup writes for each source (section 4) carries that source's
+module and its version range as a caret range:
+
+    {"module": "is_whatsapp_module", "versions": "^0.1.0"}
+
+One setup-owned record says both "this source is configured from here" and "with this
+range", on a kind the module's reads grant already names. A separate version record would
+need its own kind, schema, grant and ordering against the marker. The program reads the
+marker before it answers anything (section 2) and exits 11 if its package version is
+outside the range, so a build outside it has no path to writing an answer.
 
 The range follows semver's existing rule. A changed translation is a breaking change for
 the station, so it gets a breaking bump, which falls outside the range and needs a new
@@ -142,7 +179,12 @@ logbook. A patch, such as a relay fix that touches no translation, stays inside 
 and runs on. Pinning the exact version would make every release, patches included,
 restart the whole system on a fresh logbook. whatsapp_module moves to 0.1.0 before it
 ships as a program, since in 0.0.x every bump counts as breaking. The answer comparison
-stays as the backstop for a change of meaning released as a patch. Instances that overlap
+stays as the backstop for a change of meaning released as a patch, and it sees output
+only. **A named tradeoff:** a patch that learns different state while giving the same
+answers is caught by neither the range nor the comparison. The range relies on the module
+treating any change to what it learns as breaking (Nick ruled the caret, 6 Dec); pinning
+the binary's hash instead would catch it, at the cost of a new logbook for every patch.
+Instances that overlap
 at a restart are inside the same range for the same reason. The station and every module
 program also lock the same docking_station_api minor, checked at deploy, so a module can't
 write an answer the station is too old to read. At run time the runner also decodes each
@@ -176,7 +218,7 @@ How the runner reads each refusal:
 - `refused not-tip` naming anything else stops the program loudly. That covers an answer
   of its own kind with a different body, which is the replay stop above arriving late. It
   also covers a tip of another kind, or a tip it can't read. Under the reader table, a
-  program may read only its own two kinds, so an entry it can't read is the logbook saying
+  program may read only its own three kinds, so an entry it can't read is the logbook saying
   "not yours".
 
 **Which kind may extend which: the `extends:` rule, a prerequisite.** The tip rule alone
@@ -191,10 +233,20 @@ The logbook closes both with a table line keyed on the **previous entry's kind**
 
     extends: whatsapp-translated whatsapp-event
 
-A `whatsapp-translated` entry may extend only a `whatsapp-event`. No line names
-`whatsapp-translated` as something to extend, so nothing may extend an answer: an answer
-is the end of its chain. This generalises a rule the logbook already hard-codes for the
-airlock (an outcome extends a decision's chain and nothing else).
+A `whatsapp-translated` entry must have a previous, and that previous must be a
+`whatsapp-event`. So the rule refuses three entries:
+- an answer that extends another source's event;
+- an answer that extends an answer;
+- an answer with no previous at all (a translated root), which the station would read
+  with no event (logbook-87 is adding the root refusal to the prerequisite).
+
+No line lets anything extend a `whatsapp-translated`, so an answer ends its chain. That
+blocks nothing the station does: a station decision's previous is the station's last
+decision or its start entry (`service/lib/src/run.dart`), never the answer it decides,
+which the decision names in a body field (station doc, sections 3 and 4). The rule
+generalises one the logbook already hard-codes for the airlock (an outcome extends a
+decision's chain and nothing else). The table is deny by default, so the station's and the
+airlock's own chains need their lines too, listed in the station doc, section 4.
 
 Like the airlock's rule, it holds from a logbook's first entry. **This wire ships only on a
 logbook created with the rule**, so a squat or a grandchild answer can never be written,
@@ -216,8 +268,16 @@ Each program runs as its own OS user:
     extends: whatsapp-translated        whatsapp-event
     extends: whatsapp-linked-translated whatsapp-linked-event
 
-Setup's user sends the `-translator-started` markers and the recorded version range
-(section 4, below; section 3).
+Setup's user sends the `-translator-started` markers, each carrying its source's version
+range (below; section 3).
+
+**Setup runs before anything that writes.** The logbook accepts writes from the moment it
+starts, before setup has written anything, so an ordering rule has to hold the window
+shut. Setup is a one-shot systemd unit that exits once the station's start entry and every
+marker are acknowledged. Every relay unit and every module unit has `After=` and
+`Requires=` on it, so no relayed event can land before its source's marker. The add-source
+step is the same: a one-shot unit that writes the new marker, which the new relay's unit
+requires.
 
 **The station reads only `<source>-translated`, never a relayed event.** Translation is
 the boundary. A relayed body is outside input that only its module parses; the station
@@ -243,6 +303,11 @@ Today the station used the events for two things, and neither needs a body:
     - **13, a step that threw:** a bug in the translator (section 2).
     - **14, an answer that doesn't decode:** the body it built fails the shared decoder
       (section 3).
+    - **15, no marker:** caught up, and still no `<source>-translator-started` a minute
+      later (section 2).
+
+    Status 11 also covers a second marker for one source, and an answer read before the
+    marker (sections 2 and 3).
 
     The runner holds these as an enum, so each status is defined in one place.
 
@@ -250,10 +315,15 @@ Today the station used the events for two things, and neither needs a body:
   notifier sends the unit name and exit status through the bot (infra-a5's starting shape,
   infra task 176). A deliberate stop counts as failed to systemd, so it reaches Nick too,
   which is the point.
-  - A hang is caught by `WatchdogSec=`, which the runner keeps fed while it reads.
+  - A hang is caught by `WatchdogSec=`. The runner feeds it on every event it steps and
+    every write acknowledgement it receives, and on nothing else, so the watchdog fires
+    when progress stops, not when a replay is merely long. Fed only "while it reads", a
+    long healthy replay would look like a hang, be killed outside statuses 10 to 15, and
+    restart into the same replay.
 
-  A failed unit is the alert. This doesn't cover a module that runs but was never
-  configured, or whose reads grant is wrong. Catching that needs a watcher that reads both
+  A failed unit is the alert. A module that was never configured, or whose reads grant
+  hides its marker, now fails with 15. This still doesn't cover a module whose grant
+  hides its events. Catching that needs a watcher that reads both
   events and answers, with the check: every event has a decodable answer, the unanswered
   events are a suffix younger than a stated bound, and any `AnswerUnreadable` or
   `event-unreadable` pages someone (comparing counts is the wrong check, since duplicates
@@ -273,11 +343,13 @@ Today the station used the events for two things, and neither needs a body:
   fresh logbook per source, since that would wipe every other source's state to add one
   (Nick, 6 Dec).
 
-  The fix is a `<source>-translator-started` marker: a root entry with a fixed body that
-  means "this source is configured". **Setup writes it, never the module** (Nick, 6 Dec).
-  For the sources a logbook starts with, setup writes the markers as the logbook's first
-  entries. A source added later gets its marker from the add-source step, before its relay
-  may write. A program that finds no marker for its source waits for one. Every event
+  The fix is a `<source>-translator-started` marker: a root entry that means "this source
+  is configured from here", carrying its module's version range (section 3). **Setup
+  writes it, never the module** (Nick, 6 Dec). For the sources a logbook starts with,
+  setup writes the markers as the logbook's first entries. A source added later gets its
+  marker from the add-source step, and the unit ordering above keeps its relay from
+  writing first. A program waits for its marker before it writes, and exits 15 if it
+  never comes (section 2). Every event
   before the marker in log order is answered `{"case": "before-module-started"}`, which
   the station decides not admitted. The program still steps its state through those
   events, so it learns from a backlog without acting on it. It is a separate case, not
@@ -285,20 +357,23 @@ Today the station used the events for two things, and neither needs a body:
 
   Setup, not the module, because on a fresh logbook every module is on its first run. If
   each module wrote its own marker when it first started, anything relayed before then
-  would be dropped, with every check passing. The marker's bytes never change, so a second
-  copy gets `refused duplicate`. "Before the marker" is a fixed fact of the log, so every
-  replay computes the same answers. Setup's user, not the module's, sends the marker's
-  kind.
+  would be dropped, with every check passing. A marker resent with the same bytes gets
+  `refused duplicate`; one with different bytes would be a second root, which stops the
+  program (section 2). "Before the marker" is a fixed fact of the log, so every replay
+  computes the same answers. Setup's user, not the module's, sends the marker's kind.
 
-The source set has four homes:
+The source set has five homes:
 - the station's configuration;
 - each module's sender line;
 - the station's `reads:` grant;
-- each module's own `reads:` grant.
+- each module's own `reads:` grant;
+- each source's `extends:` line.
 
 A check that they agree is the wrong shape, because it finds a disagreement after it is
 deployed. Instead, one manifest, which lists each source with its kinds, generates all
-four, so they can't disagree. Infra owns it, since infra writes the logbook's tables and
+five, so they can't disagree. A hand-written `extends:` line would bring back the
+disagreement the manifest exists to remove, and a missing one silently refuses every
+answer for its source. Infra owns it, since infra writes the logbook's tables and
 the units.
 
 is_logbook_client 0.9.0 says is_logbook 0.7.0 already
@@ -324,8 +399,29 @@ Carrying state over would mean the new logbook's first entry is a snapshot writt
 old version and read by the new, which is the migration AGENTS.md rules out. Nick has
 ruled these costs acceptable (6 Dec).
 
-## Open questions for the temper
+## Open questions
 
+0. **Nick's call: every translator fix that changes a recorded answer means a new logbook
+   for the whole system** (round 3, Maxwell). The fix either gets a breaking bump (new
+   logbook, every module's state and the station's history gone) or ships as a patch and
+   stops the module at replay with 11. The proposal is a per-source upgrade, which needs
+   no second answer to any event:
+   - Setup writes a `<source>-translator-upgraded` entry carrying the new range, extending
+     the source's marker or its last upgrade (`extends:` lines for both). The tip rule
+     keeps that chain to a single line, as it keeps one answer per event.
+   - The runner's range is the one at the chain's tip.
+   - Replay compares only answers recorded after the latest upgrade. Earlier answers
+     still count as answered, but were written by an earlier build and are not compared.
+   - State is rebuilt from events, so the new build learns its own state over the whole
+     history either way. Old answers are already decided and end their chains, so
+     nothing reads them again.
+
+   What it costs: one kind and one setup step per source, and an answer recorded before an
+   upgrade is never checked again. If the fix changes an event's (address, key), the
+   station's `DuplicateEvent` won't match a redelivery across the upgrade with its first
+   delivery. A new logbook has the same gap, since it forgets every key. A breaking change to the station or the wire still
+   starts a new logbook. The alternative is to accept the whole-system cost for every
+   translator fix.
 1. The runner is a package of its own, not part of docking_station_api: it needs the
    logbook client, and a vocabulary that every module and the station depend on shouldn't
    pull in a client (docking-station-20 and this module agree). What remains open is its
