@@ -73,13 +73,22 @@ and its own answers:
    answers alone. (WhatsApp's could: `WhatsAppMessageAuthors` only remembers authors of
    messages it admitted. But the runner is for every module.)
 2. **Matching.** Each `<source>-translated` entry read marks its event answered.
-3. **Caught up.** The events with no answer must be a suffix of the events: the program
-   writes in log order and waits for each write's acknowledgement before the next. An
-   unanswered event followed by an answered one means something other than this program
-   wrote, or the log is not what it thinks. The program stops and says so; it does not
-   guess.
+3. **Caught up.** Both kinds come through one subscription, in the logbook's one order,
+   and the subscription's `CaughtUp` item is the boundary: every entry before it is
+   replay, every entry after it is live. At that point the events with no answer must be
+   a suffix of the events: the program writes in log order and waits for each write's
+   acknowledgement before the next. An unanswered event followed by an answered one means
+   something other than this program wrote, or the log is not what it thinks. The program
+   stops and says so; it does not guess.
 4. **Answer the suffix**, in order, then **follow live**: each new event is stepped and
    answered as it arrives.
+
+A step that throws, or a relayed body the translator can't read, is answered
+`{"case": "event-unreadable"}` and the state is left as it was before that event. It is
+never a crash: a program that crashed on one event would replay the whole logbook on every
+restart and crash again at the same place. The station decides it not admitted and logs it
+at ERROR. It is a third case beside a translation and nothing-to-admit, because "this body
+couldn't be read" is not "this body holds nothing to admit".
 
 **Redelivery** moves with the stepping. Today the station discards the state a step
 returns when the event translates to an (address, key) already seen
@@ -99,17 +108,32 @@ upgrade, which starts a new one (section 5).
 ## 3. Answers the program won't write twice, and the one race it can't close
 
 On replay the program recomputes a translation for every event, answered ones included,
-and writes only for the unanswered. If a recomputed translation differs from the recorded
-one, the recorded one stands, and the program logs the event's hash and both cases. That
-happens only when the module's code changed what an event means: a module upgrade in the
-same logbook. The station has already acted on the recorded answer, so rewriting history
-is not possible by construction, only reportable.
+and writes only for the unanswered. **If a recomputed translation differs from the recorded
+one, the program stops**, as it does on a gap. A difference means the module's code
+changed what an event means within one logbook. Continuing would step state with the new
+code beside answers the old code wrote, and the next live answer would come from a history
+the station never saw. So a translator's meaning is pinned for a logbook's lifetime: a
+change of meaning is a breaking upgrade, which starts a new logbook. Instances that
+overlap at a restart run the same build for the same reason. The station and every module
+program also lock the same docking_station_api minor, checked at deploy, so a module can't
+write an answer the station is too old to read.
 
 One race remains. The program sends an answer and dies before the acknowledgement. The
 writer may commit it after the restarted program has caught up, and the program then
 writes a second answer to the same event. The station's first answer per (source, event)
 rule, which records the second as `AnswerRepeated`, is
 what makes this harmless, so that rule is load-bearing, not belt and braces.
+
+Pending the logbook session: this race can be made impossible rather than harmless. An
+answer whose previous line is its `<source>-event` entry, with a deterministic body, has
+one possible id, since an id is the hash of kind, previous line and body. The logbook
+refuses an entry whose exact bytes it already holds (`refused duplicate`), and the runner
+takes that refusal as its acknowledgement. If the logbook also refuses an unknown previous
+entry, a module can no longer claim a hash that names no event. This closes open question
+3, once logbook-87 confirms that a `<source>-translated` entry may name a `<source>-event`
+entry as its previous, and that an unknown previous is refused. `AnswerRepeated` would then
+be left only for two different answers to one event, which the stop above already rules
+out.
 
 The suffix check in section 2 holds under this race. The late commit lands after the
 restarted program's answers, so it adds a duplicate, never a gap. The same holds when two
@@ -127,36 +151,33 @@ Each program runs as its own OS user:
 
 **The station reads only `<source>-translated`, never a relayed event.** Translation is
 the boundary. A relayed body is outside input that only its module parses; the station
-read raw bodies before only because it ran the translators itself. Its decisions are
-already keyed by the event's entry id, so an answer naming its event by hash fits them as
-they are, and the answer's own id is only provenance.
+read raw bodies before only because it ran the translators itself. A decision names the
+answer's entry (station doc, section 3).
 
 Today the station used the events for two things, and neither needs a body:
 
 - **Seeing an event with no answer.** That is a health check, not admission. The module
-  already reads every event and stops loudly on a gap (section 2), so it belongs to the
-  module, or to monitoring.
-- **Deciding only events after the station's start entry.** The station judges "after" by
-  the event's position (`service/lib/src/run.dart`), and an entry id is a content hash
-  that carries no order. Three ways to keep that without bodies:
-  - **(a)** The logbook serves a kind as ids and positions only. This is least privilege,
-    but it is a logbook feature for one question.
-  - **(b)** The answer says whether its event came before the start entry. The module
-    reads the start entry, a small kind with nothing private in it. The hash still names a
-    real event, so a lying module can at worst get an old, real message decided or skipped.
-  - **(c)** The question never arises: the station's start entry is written when the
-    logbook is created, before any relay may write. The station then judges by the answer's
-    position alone.
+  stops loudly on a gap (section 2), but a module that is down reports nothing. Who
+  watches is Nick's call. The check they need: every event has a decodable answer, the
+  unanswered events are a suffix younger than a stated bound, and any `AnswerUnreadable`
+  or `event-unreadable` pages someone. Comparing counts is the wrong check, since
+  duplicates and an all-unreadable source both fool it.
+- **Deciding only events after the station's start entry.** That filter goes: the station
+  decides every answer in the logbook. It served two things that are gone: a translator
+  learning state from pre-start events (state lives in the module now), and a station
+  joining a logbook that already had history (each breaking upgrade starts a fresh
+  logbook, and the start entry is written at setup). Kept on the answer's position, it
+  would lose a message: a module answering in the setup seconds before the start entry
+  would have that answer ignored, and the module would never answer it again.
 
-  Agreed with docking-station-20: (c), as a rule rather than an ordering infra must keep.
-  The station decides every answer whose entry comes after its start entry, and the event's
-  position doesn't enter into it. The old rule served two things that are gone: a
-  translator learning state from pre-start events (state lives in the module now), and a
-  station joining a logbook that already had history (each breaking upgrade starts a fresh
-  logbook, and the start entry is written at setup). If a relay writes before the start
-  entry, a message sent in those setup seconds is answered after start and decided. It is a
-  real message to the bot, so deciding it is correct, not a leak. (a) and (b) are not
-  needed. (b) would also have coupled every module to the station's start kind.
+  One case the filter used to cover is Nick's call: a source added to a logbook that has
+  been running for months would answer its whole archive, and the station would decide it
+  all. Either sources change only with a new logbook, which removes the case, or a module
+  answers the events from before its own first start as not admitted.
+
+The source set lives in three places: the station's configuration, the module's sender
+line, and the station's reads grant. The station can't read its own grant, so a deploy
+check confirms the three agree, beside the existing `subscribed_kinds` check.
 
 is_logbook_client 0.9.0 says is_logbook 0.7.0 already
 checks readers against `reads:` lines, which is what
@@ -190,8 +211,9 @@ ruled these costs acceptable (6 Dec).
 2. github-relay-f9's task 26 is settling the entry format, reader access and where a module
    keeps its read position. This proposal answers the last one with "nowhere", and should
    be checked against what task 26 decides.
-3. Does an answer's entry start its own chain, as a relayed event's does, or chain to its
-   event?
+3. Proposed: an answer chains to its event (its previous line is the `<source>-event`
+   entry), so the logbook refuses a second identical answer (section 3). Pending
+   logbook-87's confirmation.
 4. The reply-writer side (airlock-60's task 132) is the same shape in the other direction,
    and waits on Nick's task 201 (whether a reply is sealed after a partial post) and on
    airlock_api's typed-Allow 0.32.0. It is not covered here.
