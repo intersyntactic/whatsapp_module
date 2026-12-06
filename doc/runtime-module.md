@@ -56,8 +56,9 @@ answer would be dropped as a repeat. Within its own source, the claim is within 
 the module already has: a module trusted to say what was said in an event is trusted to
 say which event it was.
 
-A repeated answer, or one the station can't read, gets a not-admitted decision
-(`AnswerRepeated`, `AnswerUnreadable`). The station never stops for one module's bad entry.
+An answer the station can't read gets a not-admitted decision (`AnswerUnreadable`). The
+station never stops for one module's bad entry. A second answer to one event can't be
+written at all (section 3).
 
 ## 2. What it reads, and how it rebuilds on start
 
@@ -105,7 +106,7 @@ two kinds per start, and the reader table (below) means it reads only those. Tha
 grows with the logbook, and it is bounded: a logbook lives until the next breaking
 upgrade, which starts a new one (section 5).
 
-## 3. Answers the program won't write twice, and the one race it can't close
+## 3. One answer per event, held by the logbook
 
 On replay the program recomputes a translation for every event, answered ones included,
 and writes only for the unanswered. **If a recomputed translation differs from the recorded
@@ -118,27 +119,45 @@ overlap at a restart run the same build for the same reason. The station and eve
 program also lock the same docking_station_api minor, checked at deploy, so a module can't
 write an answer the station is too old to read.
 
-One race remains. The program sends an answer and dies before the acknowledgement. The
-writer may commit it after the restarted program has caught up, and the program then
-writes a second answer to the same event. The station's first answer per (source, event)
-rule, which records the second as `AnswerRepeated`, is
-what makes this harmless, so that rule is load-bearing, not belt and braces.
+**An answer chains to its event**, and that makes a second answer impossible rather than
+harmless (confirmed by logbook-87). The answer's previous line is its `<source>-event`
+entry. is_relay writes every relayed event as the root of its own chain
+(`relay_server.dart`), and the logbook lets an entry extend a chain only at its tip, so:
 
-Pending the logbook session: this race can be made impossible rather than harmless. An
-answer whose previous line is its `<source>-event` entry, with a deterministic body, has
-one possible id, since an id is the hash of kind, previous line and body. The logbook
-refuses an entry whose exact bytes it already holds (`refused duplicate`), and the runner
-takes that refusal as its acknowledgement. If the logbook also refuses an unknown previous
-entry, a module can no longer claim a hash that names no event. This closes open question
-3, once logbook-87 confirms that a `<source>-translated` entry may name a `<source>-event`
-entry as its previous, and that an unknown previous is refused. `AnswerRepeated` would then
-be left only for two different answers to one event, which the stop above already rules
-out.
+- The first answer becomes the event chain's tip.
+- An identical retry, such as the answer sent just before a crash, landing after the
+  restart, gets `refused duplicate`. An id is the hash of kind, previous line and body,
+  and the body is deterministic, so the retry has the same id.
+- A different second answer gets `refused not-tip <first answer's id>`.
+- An answer naming an entry the logbook doesn't hold gets `refused unknown`, so a module
+  can't claim a hash that names no event.
 
-The suffix check in section 2 holds under this race. The late commit lands after the
-restarted program's answers, so it adds a duplicate, never a gap. The same holds when two
-instances overlap at a restart. So the check is about gaps only: tightening it into "no
-duplicate answers" would turn a harmless race into a stopped program.
+The logbook holds at most one answer per event by itself. The race where a program sends an
+answer, dies before the acknowledgement, and answers again after restarting can't produce a
+second answer, and the station's `AnswerRepeated` has nothing left to catch. The answer
+uses the previous line, never `attaching:`: an event's chain has no trajectory, and an
+attachment to an unowned parent is refused `parent-unowned`.
+
+How the runner reads each refusal:
+
+- `refused duplicate`: its own answer is already there. That is the acknowledgement.
+- `refused not-tip`, naming an answer of its own kind whose body equals what it computed:
+  already answered, by an earlier run of the same build.
+- `refused not-tip` naming anything else stops the program loudly. That covers an answer
+  of its own kind with a different body, which is the replay stop above arriving late. It
+  also covers a tip of another kind, or a tip it can't read. Under the reader table, a
+  program may read only its own two kinds, so an entry it can't read is the logbook saying
+  "not yours".
+
+**Open hole: the tip rule doesn't check kinds.** A `teams-translator` could write a
+`teams-translated` entry on a `whatsapp-event` id, take the tip, and the real WhatsApp
+answer would be refused `not-tip`. That is cross-source suppression, moved from the station
+into the logbook. docking-station-20 has asked logbook-87 how big a rule saying which kind
+may extend which would be. Until that rule exists, the runner's loud stop above is what
+makes the suppression visible. It can't prevent it.
+
+The suffix check in section 2 holds throughout: a refused retry adds nothing, so it can
+never create a gap. The check stays about gaps only.
 
 ## 4. Who may read and write what
 
@@ -211,9 +230,9 @@ ruled these costs acceptable (6 Dec).
 2. github-relay-f9's task 26 is settling the entry format, reader access and where a module
    keeps its read position. This proposal answers the last one with "nowhere", and should
    be checked against what task 26 decides.
-3. Proposed: an answer chains to its event (its previous line is the `<source>-event`
-   entry), so the logbook refuses a second identical answer (section 3). Pending
-   logbook-87's confirmation.
+3. Settled: an answer chains to its event, and the logbook holds one answer per event
+   (section 3, confirmed by logbook-87). Still open: a logbook rule on which kind may
+   extend which, so another source's module can't take an event's tip.
 4. The reply-writer side (airlock-60's task 132) is the same shape in the other direction,
    and waits on Nick's task 201 (whether a reply is sealed after a partial post) and on
    airlock_api's typed-Allow 0.32.0. It is not covered here.
