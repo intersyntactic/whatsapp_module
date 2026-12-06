@@ -289,9 +289,16 @@ conditions:
 - its body is a pure function of the manifest: no time, nonce or run id, and encoded by
   one `toJson` with fixed key order and spacing.
 
-Then rerunning setup without changing the manifest gets a duplicate for each marker. A rerun after the
-manifest's range changed would write a second marker, which stops the module with 11: a
-range changes only through the upgrade step (open question 0). The unit also sets
+Then rerunning setup without changing the manifest gets a duplicate for each marker. A
+marker is a root, though, so the logbook would accept one with different bytes as a
+second root, and that entry could never be removed: the module would exit 11 on every
+start until the logbook was replaced. So setup reads each marker kind before writing
+(its user has a `reads:` grant on them). If there is no marker, it writes one; the same
+bytes, it is done; different bytes, it fails its unit and writes nothing, because a range
+changes only through the upgrade step (open question 0). Fixing a failed setup means
+reverting the manifest; a second root can't be fixed. infra's writer does this as its
+`ensure` mode, which also retries a write whose result is unknown, since a retry either
+lands or comes back as a duplicate. The unit also sets
 `RemainAfterExit=yes`, so it stays active after it exits, and a relay or module unit
 restarting between reboots doesn't run it again.
 
