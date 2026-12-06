@@ -160,9 +160,13 @@ own answer on a `whatsapp-event` id and take the tip. Two things narrow this:
 - The squatter doesn't block the real answer, which could still be written after it
   (logbook-87's correction).
 
-The runner here won't do that, though: a tip that isn't its own stops it (above). The fix
-is a logbook rule, `extends: <kind> <root kind…>`, saying which kind may extend a chain
-whose root is which kind. That is Nick's call, and logbook-87 is putting it to him.
+The runner never writes after a tip that isn't its own, though: such a tip stops it
+(above). So an answer's event is always its previous line, and the station never has to
+check a previous's kind (it can't read one) or walk a chain to its root. A squatted event
+stays unanswered until the fix lands, and the unanswered-event watcher (section 4) sees
+it. The station decides the squatter as whatever its own kind says. The fix is a logbook
+rule, `extends: <kind> <root kind…>`, saying which kind may extend a chain whose root is
+which kind. That is Nick's call, and logbook-87 is putting it to him.
 
 The suffix check in section 2 holds throughout: a refused retry adds nothing, so it can
 never create a gap. The check stays about gaps only.
