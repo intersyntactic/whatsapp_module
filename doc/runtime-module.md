@@ -29,11 +29,16 @@ in one move rather than four copies.
 
 ## 1. What it writes: one answer per relayed event
 
-For every `<source>-event` entry, exactly one `<source>-translated` entry:
+For every `<source>-event` entry, exactly one `<source>-translated` entry, whose previous
+line is that event (section 3). Its body is one of:
 
-    {"event": <hex hash of the <source>-event entry>,
-     "translated": <encodeTranslatedEvent(...)> | {"case": "nothing-to-admit"}}
+    {"translated": <encodeTranslatedEvent(...)>}
+    {"case": "nothing-to-admit"}
+    {"case": "event-unreadable"}
 
+- The body doesn't name its event. The station reads the event from the answer's previous
+  line (`Entry.previous`), which the logbook checked, so no second copy of the link can
+  disagree with the first.
 - `translated` reuses the wire docking_station_api already has (`encodeTranslatedEvent`,
   the form an `event-admitted-to-mission` entry carries), so there is no second encoding of
   a translated event.
@@ -149,12 +154,15 @@ How the runner reads each refusal:
   program may read only its own two kinds, so an entry it can't read is the logbook saying
   "not yours".
 
-**Open hole: the tip rule doesn't check kinds.** A `teams-translator` could write a
-`teams-translated` entry on a `whatsapp-event` id, take the tip, and the real WhatsApp
-answer would be refused `not-tip`. That is cross-source suppression, moved from the station
-into the logbook. docking-station-20 has asked logbook-87 how big a rule saying which kind
-may extend which would be. Until that rule exists, the runner's loud stop above is what
-makes the suppression visible. It can't prevent it.
+**Open hole: the tip rule doesn't check kinds.** Another source's module could write its
+own answer on a `whatsapp-event` id and take the tip. Two things narrow this:
+- A squatter needs a `reads:` grant on `whatsapp-event` to learn an event's id at all.
+- The squatter doesn't block the real answer, which could still be written after it
+  (logbook-87's correction).
+
+The runner here won't do that, though: a tip that isn't its own stops it (above). The fix
+is a logbook rule, `extends: <kind> <root kind…>`, saying which kind may extend a chain
+whose root is which kind. That is Nick's call, and logbook-87 is putting it to him.
 
 The suffix check in section 2 holds throughout: a refused retry adds nothing, so it can
 never create a gap. The check stays about gaps only.
