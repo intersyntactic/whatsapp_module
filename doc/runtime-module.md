@@ -281,8 +281,15 @@ requires.
 
 Setup runs again after every reboot, against a logbook it has already set up, so it must
 be safe to run twice. It reads `refused duplicate` as "already written", just as the
-runner does (section 3). A marker's bytes come only from the manifest, so rerunning
-setup without changing the manifest gets a duplicate for each one. A rerun after the
+runner does (section 3). The logbook calls an entry a duplicate only when its bytes are
+identical, header included (`<kind>\n<previous>\n<body>`), so each marker must meet two
+conditions:
+- it starts its own chain: its previous is `-`, never the logbook's current tip, which
+  differs from one run to the next;
+- its body is a pure function of the manifest: no time, nonce or run id, and encoded by
+  one `toJson` with fixed key order and spacing.
+
+Then rerunning setup without changing the manifest gets a duplicate for each marker. A rerun after the
 manifest's range changed would write a second marker, which stops the module with 11: a
 range changes only through the upgrade step (open question 0). The unit also sets
 `RemainAfterExit=yes`, so it stays active after it exits, and a relay or module unit
@@ -419,6 +426,9 @@ ruled these costs acceptable (6 Dec).
      the source's marker or its last upgrade (`extends:` lines for both). The tip rule
      keeps that chain to a single line, as it keeps one answer per event.
    - The runner's range is the one at the chain's tip.
+   - An upgrade entry names a previous, so a retried upgrade step would not come back
+     as a duplicate. The step reads the chain's tip first and writes nothing if the tip
+     already carries the new range.
    - Replay compares only answers recorded after the latest upgrade. Earlier answers
      still count as answered, but were written by an earlier build and are not compared.
    - State is rebuilt from events, so the new build learns its own state over the whole
