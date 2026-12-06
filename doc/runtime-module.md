@@ -45,11 +45,19 @@ For every `<source>-event` entry, exactly one `<source>-translated` entry:
   `<source>-translated` kind, so who wrote an answer vouches for its source, just as
   `<source>-event` does for relayed events.
 
-The station side (docking-station-20's half) takes the first answer per event. It reads no
-relayed event (section 4), so it can't check that the named event exists. The answer's
-kind, vouched for by the sender table, says its source, and the hash is the module's own
-claim. That claim is within the trust the module already has: a module trusted to say what
-was said in an event is trusted to say which event it was.
+The station side (docking-station-20's half,
+https://github.com/intersyntactic/docking_station/pull/99) takes the first answer per
+(source, event), and its decision names the answer's entry. It reads no relayed event
+(section 4), so it can't check that the named event exists. The answer's kind, vouched for
+by the sender table, says its source, and the hash is the module's own claim. Keying by
+source as well as hash is what keeps that claim inside the module's own source: keyed by
+hash alone, a WhatsApp module could claim a Teams event's hash first, and Teams' real
+answer would be dropped as a repeat. Within its own source, the claim is within the trust
+the module already has: a module trusted to say what was said in an event is trusted to
+say which event it was.
+
+A repeated answer, or one the station can't read, gets a not-admitted decision
+(`AnswerRepeated`, `AnswerUnreadable`). The station never stops for one module's bad entry.
 
 ## 2. What it reads, and how it rebuilds on start
 
@@ -99,7 +107,8 @@ is not possible by construction, only reportable.
 
 One race remains. The program sends an answer and dies before the acknowledgement. The
 writer may commit it after the restarted program has caught up, and the program then
-writes a second answer to the same event. The station's first-answer-per-event rule is
+writes a second answer to the same event. The station's first answer per (source, event)
+rule, which records the second as `AnswerRepeated`, is
 what makes this harmless, so that rule is load-bearing, not belt and braces.
 
 The suffix check in section 2 holds under this race. The late commit lands after the
@@ -169,8 +178,8 @@ none of the old events to replay. What that costs, per module:
 
 None of these loses an event or admits a wrong one; each loses context across the line.
 Carrying state over would mean the new logbook's first entry is a snapshot written by the
-old version and read by the new, which is the migration AGENTS.md rules out. Whether these
-costs are acceptable is Nick's call.
+old version and read by the new, which is the migration AGENTS.md rules out. Nick has
+ruled these costs acceptable (6 Dec).
 
 ## Open questions for the temper
 
