@@ -238,7 +238,8 @@ A `whatsapp-translated` entry must have a previous, and that previous must be a
 - an answer that extends another source's event;
 - an answer that extends an answer;
 - an answer with no previous at all (a translated root), which the station would read
-  with no event (logbook-87 is adding the root refusal to the prerequisite).
+  with no event: a kind on the left of an `extends:` line may be a root only if the line
+  lists `-`.
 
 No line lets anything extend a `whatsapp-translated`, so an answer ends its chain. That
 blocks nothing the station does: a station decision's previous is the station's last
@@ -293,8 +294,7 @@ Then rerunning setup without changing the manifest gets a duplicate for each mar
 marker is a root, though, so the logbook would accept one with different bytes as a
 second root, and that entry could never be removed: the module would exit 11 on every
 start until the logbook was replaced. **The logbook refuses it: a `once:` line, a second
-prerequisite beside `extends:`** (proposed by infra-a5, not yet ruled by Nick; logbook-87
-is putting it to him for is_logbook 0.10.0):
+prerequisite beside `extends:`** (Nick, 6 Dec; both ship in is_logbook 0.10.0):
 
     once: docking-station-set-up whatsapp-translator-started whatsapp-linked-translator-started
 
@@ -482,8 +482,8 @@ ruled these costs acceptable (6 Dec).
 3. Settled: an answer chains to its event, and the logbook holds one answer per event
    (section 3, confirmed by logbook-87). The `extends:` rule, keyed on the previous
    entry's kind, is a prerequisite: this wire ships only on a logbook created with it
-   (Nick, 6 Dec). The `once:` line (section 4) is proposed as a prerequisite on the same
-   terms, in the same is_logbook release; Nick hasn't ruled it yet.
+   (Nick, 6 Dec). The `once:` line (section 4) is a prerequisite on the same terms (Nick,
+   6 Dec). Both ship in is_logbook 0.10.0.
 4. The reply-writer side (airlock-60's task 132) is the same shape in the other direction,
    and waits on Nick's task 201 (whether a reply is sealed after a partial post) and on
    airlock_api's typed-Allow 0.32.0. It is not covered here.
