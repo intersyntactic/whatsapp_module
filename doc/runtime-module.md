@@ -45,9 +45,11 @@ For every `<source>-event` entry, exactly one `<source>-translated` entry:
   `<source>-translated` kind, so who wrote an answer vouches for its source, just as
   `<source>-event` does for relayed events.
 
-The station side (docking-station-20's half) checks that the named entry exists and is of
-kind `<same source>-event`, refusing a cross-source link, and takes the first answer per
-event.
+The station side (docking-station-20's half) takes the first answer per event. It reads no
+relayed event (section 4), so it can't check that the named event exists. The answer's
+kind, vouched for by the sender table, says its source, and the hash is the module's own
+claim. That claim is within the trust the module already has: a module trusted to say what
+was said in an event is trusted to say which event it was.
 
 ## 2. What it reads, and how it rebuilds on start
 
@@ -114,14 +116,32 @@ Each program runs as its own OS user:
     senders: whatsapp-linked-translator whatsapp-linked-translated
     reads:   whatsapp-linked-translator whatsapp-linked-event whatsapp-linked-translated
 
-The station reads `<source>-translated` for each source it admits, and `<source>-event`
-too. It needs the events for more than checking each answer's link. It decides only events
-after its start entry and judges "after" by the event's position, not the answer's
-(`service/lib/src/run.dart`). It also needs the events to see an unanswered one after a
-module has caught up. Its decisions are already keyed by the event's entry id, so an
-answer naming its event by hash fits them as they are; the answer's own id is only
-provenance. So the station keeps read access to raw relayed bodies, as it has today. A
-question for the temper: could that access narrow to entry ids and kinds only? is_logbook_client 0.9.0 says is_logbook 0.7.0 already
+**The station reads only `<source>-translated`, never a relayed event.** Translation is
+the boundary. A relayed body is outside input that only its module parses; the station
+read raw bodies before only because it ran the translators itself. Its decisions are
+already keyed by the event's entry id, so an answer naming its event by hash fits them as
+they are, and the answer's own id is only provenance.
+
+Today the station used the events for two things, and neither needs a body:
+
+- **Seeing an event with no answer.** That is a health check, not admission. The module
+  already reads every event and stops loudly on a gap (section 2), so it belongs to the
+  module, or to monitoring.
+- **Deciding only events after the station's start entry.** The station judges "after" by
+  the event's position (`service/lib/src/run.dart`), and an entry id is a content hash
+  that carries no order. Three ways to keep that without bodies:
+  - **(a)** The logbook serves a kind as ids and positions only. This is least privilege,
+    but it is a logbook feature for one question.
+  - **(b)** The answer says whether its event came before the start entry. The module
+    reads the start entry, a small kind with nothing private in it. The hash still names a
+    real event, so a lying module can at worst get an old, real message decided or skipped.
+  - **(c)** The question never arises: the station's start entry is written when the
+    logbook is created, before any relay may write. The station then judges by the answer's
+    position alone.
+
+  Proposed: (c) if provisioning can promise that order, else (b).
+
+is_logbook_client 0.9.0 says is_logbook 0.7.0 already
 checks readers against `reads:` lines, which is what
 https://github.com/intersyntactic/logbook/issues/31 asks for. Whether that issue is
 now closed by 0.7.0, and whether the deployed logbook is 0.7, is for the logbook session to
