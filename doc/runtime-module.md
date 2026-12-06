@@ -1,8 +1,9 @@
 # A translator as a program: the module side of the runtime-module wire
 
-Status: proposal, not built. The module side of docking-station-20's runtime-module design
-(its task 1). docking-station-20 writes the station side against this, and the two go to
-/design-temper together. Nothing is built on this wire before that.
+Status: proposal, not built. The module side of the runtime-module design; the station
+side is https://github.com/intersyntactic/docking_station/pull/99. Round 1 of the joint
+/design-temper returned RECAST (4 of 4), and its folds and Nick's rulings of 6 Dec are in
+both docs. Round 2 is next. Nothing is built on this wire until a round returns SOUND.
 
 ## What changes
 
