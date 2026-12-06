@@ -419,7 +419,13 @@ ruled these costs acceptable (6 Dec).
    What it costs: one kind and one setup step per source, and an answer recorded before an
    upgrade is never checked again. If the fix changes an event's (address, key), the
    station's `DuplicateEvent` won't match a redelivery across the upgrade with its first
-   delivery. A new logbook has the same gap, since it forgets every key. A breaking change to the station or the wire still
+   delivery. Likewise, the station's `DecidedSoFar` maps (address, source message id) to
+   a trajectory, and addresses to trajectories and missions. If the fix changes how
+   either is derived, an edit or reaction to a message from before the upgrade won't find
+   that message's trajectory. A new logbook loses all of that too, since it forgets every
+   key and trajectory. `DecidedSoFar` is built only from the station's own decisions and
+   never re-reads an answer (docking-station-20 checked), so nothing else in the station
+   relies on an old answer keeping its meaning. A breaking change to the station or the wire still
    starts a new logbook. The alternative is to accept the whole-system cost for every
    translator fix.
 1. The runner is a package of its own, not part of docking_station_api: it needs the
