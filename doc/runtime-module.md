@@ -5,8 +5,9 @@ side is https://github.com/intersyntactic/docking_station/pull/99. The joint
 /design-temper ran three rounds, each RECAST (4 of 4) with no finding against the frame.
 The folds of all three, and Nick's rulings of 6 Dec, are in both docs. Three RECASTs do
 not make SOUND, so the design is provisional; what it needs before anything is built on
-this wire is in "Open questions" at the end. Nick chose the source upgrade (section 6)
-over a new logbook per translator fix on 7 Dec.
+this wire is in "Open questions" at the end. On 7 Dec Nick chose the deploy chain
+(section 6), pinning the exact build each deploy writes, over a new logbook per translator
+fix.
 
 ## What changes
 
@@ -70,13 +71,14 @@ written at all (section 3).
 The program keeps no file, no database and no read position. The logbook is its only
 store. On every start it subscribes from the beginning to four kinds: its source's
 events, its own answers, its source's `<source>-translator-started` marker (section 4),
-and its source's `<source>-translator-upgraded` entries (section 6).
+and its source's `<source>-translator-deployed` entries (section 6).
 
-0. **The range entries.** The marker's body carries the module's caret range (section 3),
-   and each upgrade entry carries a newer one. The range in force is the one in the last
-   range entry read. A second `<source>-translator-started` entry is a second root with
-   different bytes (identical bytes would be `refused duplicate`), so it stops the
-   program with 11: one source cannot have two start positions.
+0. **The chain.** The marker says where the source starts, and each deploy entry after it
+   names the exact build in force from there (section 6). The build in force is the one
+   in the last deploy entry read. A second `<source>-translator-started` entry is a
+   second root with different bytes (identical bytes would be `refused duplicate`), so it
+   stops the program with 11: one source cannot have two start positions. A chain entry
+   the program can't read, or a hole on the chain, stops it with 12 (section 6).
 1. **Replay.** For each `<source>-event`, in log order, it steps the translator's state.
    It steps every event, answered or not. A translator's state comes from its input, and
    not only from what it admitted: Teams learns Entra ids from any event that names one
@@ -89,9 +91,8 @@ and its source's `<source>-translator-upgraded` entries (section 6).
 3. **Caught up.** All four kinds come through one subscription, in the logbook's one order,
    and the subscription's `CaughtUp` item is the boundary: every entry before it is
    replay, every entry after it is live. At that point:
-   - the program checks its own package version against the range in force, and exits 11
-     if it is outside;
-   - it exits 11 if an answer read since the last range entry differed from what it
+   - the program exits 11 unless the last deploy entry names its own build;
+   - it exits 11 if an answer read since the last deploy entry differed from what it
      computed (section 3);
    - the events with no answer must be a suffix of the events: the program writes in log
      order and waits for each write's acknowledgement before the next. An unanswered event
@@ -103,9 +104,9 @@ and its source's `<source>-translator-upgraded` entries (section 6).
    that has caught up and still has no marker exits 15 after a minute (section 4):
    setup writes every marker before any relay or module unit starts, so a missing marker
    means the source was never configured, its kind is mistyped, or its reads grant is
-   wrong. An upgrade entry that arrives live, whose range excludes the running version,
-   stops the program with 11, so an old build steps aside as soon as its source is
-   upgraded. One whose range includes it changes nothing.
+   wrong. A deploy entry that arrives live, naming another build, stops the program with
+   11. That is an alarm: the deploy stands the old build down before it writes
+   (section 6).
 
 **One answer function.** An event's answer is one function of two things: what its step
 returned, and whether the event comes before the marker in log order. Before the marker,
@@ -116,9 +117,9 @@ them, writes them, and compares them with a recorded answer (section 3). There i
 second producer whose output has to agree with the first.
 
 **One step per event.** An event is stepped exactly once per run. During replay, each
-step's result is kept with its event until that event's answer is read, compared and
-matched, and then released, so replay holds only the unanswered events, not the whole
-history. For an unanswered event, the answer built from that kept result is what the
+step's result is kept with its event until that event's answer is read and compared, and
+then released whether it matched or not (a difference only sets a flag, section 3), so
+replay holds only the unanswered events, not the whole history. For an unanswered event, the answer built from that kept result is what the
 program writes. It never steps the event again to get it, since stepping twice would apply
 that event to the state twice. A live event is stepped once, and that step's result gives
 its answer.
@@ -150,9 +151,8 @@ as well as its position, and keep the two in step with the log across crashes. T
 second store that can disagree with the log. Replay costs one pass of the program's own
 four kinds per start, and the reader table (below) means it reads only those. That cost
 grows with the logbook, and it is bounded: a logbook lives until the next breaking change
-to the station or the wire, which starts a new one (section 5). A source upgrade
-(section 6) does not start one, so a logbook now outlives translator fixes, and replay
-grows with it.
+to the station or the wire, which starts a new one (section 5). A deploy (section 6) does
+not start one, so a logbook now outlives translator fixes, and replay grows with it.
 
 ## 3. One answer per event, held by the logbook
 
@@ -164,50 +164,30 @@ unchanged build on its next start. An answer read before the marker has been see
 have come from this program, which writes nothing before then, so it stops the program
 with 11.
 
-**A recomputed answer that differs from the recorded one stops the program, unless an
-upgrade entry comes after it.** A difference means the code changed what an event means.
-Answers recorded before the source's latest upgrade entry were written by an earlier
-build, under an earlier range, and are expected to differ. Since replay reads in log
-order, the program meets those answers before the upgrade entry that excuses them, so a
-difference only sets a flag, and each range entry clears it. At `CaughtUp` a set flag
-means a difference after the latest upgrade, and the program exits 11. A live answer is
-compared too, and one that differs stops the program with 11 at once: after `CaughtUp`,
-every range entry has been read, so nothing later can excuse it. That catches an old
-build still running when an upgrade entry lands. What a difference after the last upgrade
-means: the build changed meaning without a range that says so. Continuing would step
-state with the new code beside answers the old code wrote, under the same range, and the
-next live answer would come from a history the station never saw. So a translator's
-meaning is pinned for as long as its range is: a change of meaning needs a new range,
-written by a source upgrade (section 6).
+**A recomputed answer that differs from the recorded one stops the program, unless a
+deploy entry comes after it.** Answers recorded before the source's latest deploy entry
+were written by an earlier build and may differ. Since replay reads in log order, the
+program meets those answers before the deploy entry that excuses them, so a difference
+only sets a flag, and each deploy entry clears it. At `CaughtUp` a set flag means a
+difference since the latest deploy. Every answer since then came from this exact build,
+so the translator gave two answers to one input: it is not deterministic, and the program
+exits 11. A live answer is compared too, and one that differs stops the program with 11
+at once.
 
-**The pin is the module package's version range** (Nick, 6 Dec). Comparing answers can't
-catch every change of meaning. A new build can match every recorded answer while learning
-different state (Teams' Entra ids, Slack's own posts), and its next live answer then comes
-from a fork. So the marker setup writes for each source (section 4) carries that source's
-module and its version range as a caret range:
+**The pin is the exact build** (Nick, 7 Dec). Comparing answers can't catch every change
+of meaning: a new build can match every recorded answer while learning different state
+(Teams' Entra ids, Slack's own posts), and its next live answer then comes from a fork. A
+version range can't catch that either, since it lets a patch run unrecorded. So every
+deploy writes a deploy entry naming the sha256 of the executable it puts in force
+(section 6), and at `CaughtUp` a program whose own executable hashes to anything else
+exits 11. Every change of code is then a recorded deploy, written by the deploy itself,
+and no person has to judge whether a release changed meaning. The program checks its
+build before it answers anything (section 2), so a build that isn't in force has no path
+to writing an answer. The marker carries no build (section 6).
 
-    {"module": "is_whatsapp_module", "versions": "^0.1.0"}
-
-One setup-owned record says both "this source is configured from here" and "with this
-range", on a kind the module's reads grant already names. A separate version record would
-need its own kind, schema, grant and ordering against the marker. The program reads the
-marker before it answers anything (section 2) and exits 11 if its package version is
-outside the range, so a build outside it has no path to writing an answer.
-
-The range follows semver's existing rule. A changed translation is a breaking change for
-the station, so it gets a breaking bump, which falls outside the range and needs a source
-upgrade (section 6) before it can run. A patch, such as a relay fix that touches no
-translation, stays inside the range and runs on. Pinning the exact version would make every release, patches included,
-restart the whole system on a fresh logbook. whatsapp_module moves to 0.1.0 before it
-ships as a program, since in 0.0.x every bump counts as breaking. The answer comparison
-stays as the backstop for a change of meaning released as a patch, and it sees output
-only. **A named tradeoff:** a patch that learns different state while giving the same
-answers is caught by neither the range nor the comparison. The range relies on the module
-treating any change to what it learns as breaking (Nick ruled the caret, 6 Dec); pinning
-the binary's hash instead would catch it, at the cost of a source upgrade for every
-patch.
-Instances that overlap
-at a restart are inside the same range for the same reason. The station and every module
+An exact pin costs one deploy entry per deploy, written by the deploy, not a new logbook
+per release. Two instances that overlap at a restart run the same build. The station and
+every module
 program also lock the same docking_station_api minor, checked at deploy, so a module can't
 write an answer the station is too old to read. At run time the runner also decodes each
 answer body with the shared decoder before sending it, and exits if that fails (status 14,
@@ -290,17 +270,17 @@ never create a gap. The check stays about gaps only.
 Each program runs as its own OS user:
 
     senders: whatsapp-translator        whatsapp-translated
-    reads:   whatsapp-translator        whatsapp-event whatsapp-translated whatsapp-translator-started whatsapp-translator-upgraded
+    reads:   whatsapp-translator        whatsapp-event whatsapp-translated whatsapp-translator-started whatsapp-translator-deployed
     senders: whatsapp-linked-translator whatsapp-linked-translated
-    reads:   whatsapp-linked-translator whatsapp-linked-event whatsapp-linked-translated whatsapp-linked-translator-started whatsapp-linked-translator-upgraded
+    reads:   whatsapp-linked-translator whatsapp-linked-event whatsapp-linked-translated whatsapp-linked-translator-started whatsapp-linked-translator-deployed
     extends: whatsapp-translated        whatsapp-event
     extends: whatsapp-linked-translated whatsapp-linked-event
-    extends: whatsapp-translator-upgraded        whatsapp-translator-started whatsapp-translator-upgraded
-    extends: whatsapp-linked-translator-upgraded whatsapp-linked-translator-started whatsapp-linked-translator-upgraded
+    extends: whatsapp-translator-deployed        whatsapp-translator-started whatsapp-translator-deployed
+    extends: whatsapp-linked-translator-deployed whatsapp-linked-translator-started whatsapp-linked-translator-deployed
 
-Setup's user sends the `-translator-started` markers, each carrying its source's version
-range (below; section 3). The upgrade step's user sends the `-translator-upgraded`
-entries, and reads its sources' markers and upgrade entries (section 6).
+Setup's user sends the `-translator-started` markers (below). The deploy step's user
+sends the `-translator-deployed` entries, and reads its sources' markers and deploy
+entries (section 6).
 
 **Setup runs before anything that writes.** The logbook accepts writes from the moment it
 starts, before setup has written anything, so an ordering rule has to hold the window
@@ -338,8 +318,8 @@ bytes heals it, so setup resending a marker whose bytes were lost repairs the lo
 rather than being refused. infra's writer runs setup in an `ensure` mode (is_logbook
 0.10.0 carries both rules):
 - written, `refused duplicate`, or a healed hole: done;
-- `refused once-kind-again`: fail the unit, because a range changes only through the
-  upgrade step (section 6);
+- `refused once-kind-again`: fail the unit, because the manifest no longer matches the
+  marker already written, and a marker never changes;
 - `refused hole`: fail the unit; another entry's bytes must be resent to heal it first;
 - a result it never heard: write again, since a retry lands or comes back as a duplicate.
 
@@ -368,12 +348,14 @@ Today the station used the events for two things, and neither needs a body:
     the unit stays failed rather than replaying the logbook in a loop. Each stop has its own
     status, so the alert can say which it was:
     - **10, a gap:** an unanswered event before an answered one (section 2).
-    - **11, a changed translation:** its package version is outside the range in force,
-      or an answer after the latest range entry differs, or a same-kind tip has a
-      different body, or a live upgrade entry's range excludes it (sections 2, 3 and 6).
+    - **11, not the build in force:** its executable isn't the build the last deploy entry
+      names, or an answer since the latest deploy entry differs, or a same-kind tip has a
+      different body, or a deploy entry naming another build arrives live (sections 2, 3
+      and 6).
     - **12, not the logbook this design assumes:** a tip of another kind, one the program
-      can't read, `refused kind-may-not-follow`, or `refused hole` on its event's chain
-      (section 3).
+      can't read, `refused kind-may-not-follow`, `refused hole` on its event's chain, or a
+      marker or deploy entry it can't read, decode or match to the marker's module
+      (sections 3 and 6).
     - **13, a step that threw:** a bug in the translator (section 2).
     - **14, an answer that doesn't decode:** the body it built fails the shared decoder
       (section 3).
@@ -418,7 +400,9 @@ Today the station used the events for two things, and neither needs a body:
   (Nick, 6 Dec).
 
   The fix is a `<source>-translator-started` marker: a root entry that means "this source
-  is configured from here", carrying its module's version range (section 3). **Setup
+  is configured from here", with a fixed body naming its module:
+  `{"module": "is_whatsapp_module"}`. It carries no build, which the deploy chain after it
+  names (section 6). **Setup
   writes it, never the module** (Nick, 6 Dec). For the sources a logbook starts with,
   setup writes the markers as the logbook's first entries. A source added later gets its
   marker from the add-source step, and the unit ordering above keeps its relay from
@@ -441,10 +425,10 @@ The source set has six homes:
 - each module's sender line;
 - the station's `reads:` grant;
 - each module's own `reads:` grant;
-- each source's `extends:` lines, for its answers and its upgrade entries;
+- each source's `extends:` lines, for its answers and its deploy entries;
 - each source's marker kind on the `once:` line.
 
-The upgrade step's sender and reads lines come from the same list. A check that they
+The deploy step's sender and reads lines come from the same list. A check that they
 agree is the wrong shape, because it finds a disagreement after it is deployed. Instead,
 one manifest, which lists each source with its kinds, generates all six, so they can't
 disagree. A hand-written `extends:` line would bring back the
@@ -463,13 +447,14 @@ so.
 
 A breaking change to the station, the answer wire or the docking_station_api minor they
 share starts a new logbook, and nothing reads the old one (AGENTS.md: no backward
-compatibility). A breaking release of one module's translator does not: it is a source
-upgrade (section 6). So a program starts from empty state, and the new logbook holds
+compatibility). A release of one module's translator does not: it is a deploy
+(section 6). On a new logbook a program starts from empty state, and the logbook holds
 none of the old events to replay. What that costs, per module:
 
-- **WhatsApp:** a reply quoting a message from before the upgrade names its author as
-  unknown (`UnknownAuthor`), which the translator already handles.
-- **Slack:** a reaction to a bot post from before the upgrade is not read as a verdict.
+- **WhatsApp:** a reply quoting a message from before the new logbook names its author
+  as unknown (`UnknownAuthor`), which the translator already handles.
+- **Slack:** a reaction to a bot post from before the new logbook is not read as a
+  verdict.
 - **Teams:** a person's Entra id is unknown until they next send something that names it.
 
 None of these loses an event or admits a wrong one; each loses context across the line.
@@ -477,75 +462,104 @@ Carrying state over would mean the new logbook's first entry is a snapshot writt
 old version and read by the new, which is the migration AGENTS.md rules out. Nick has
 ruled these costs acceptable (6 Dec).
 
-## 6. A breaking release of one translator: the source upgrade
+## 6. Deploying a build: the deploy chain
 
-A translator fix that changes what an event means gets a breaking bump, and a build
-outside the range in force can't start (section 3). Without a way to move one source's
-range, that fix would need a new logbook, wiping every module's state and the station's
-history to fix one module. A source upgrade moves one source's range and leaves the
-logbook alone (Nick, 7 Dec). It needs no second answer to any event.
+Every deploy of a module program records the exact build it puts in force, and that
+build alone may answer for its source until the next deploy (Nick, 7 Dec). A translator
+fix that changes what an event means is therefore an ordinary deploy, not a new logbook:
+it wipes no other module's state and none of the station's history, and it needs no
+second answer to any event. Nobody decides whether a release changed meaning; every
+change of build is recorded, so none can slip through as a patch.
 
-**The upgrade entry.** `<source>-translator-upgraded`, with the marker's body shape:
+**The deploy entry.** `<source>-translator-deployed`, written by the deploy:
 
-    {"module": "is_whatsapp_module", "versions": "^0.2.0"}
+    {"module": "is_whatsapp_module", "version": "0.2.3", "build": "sha256:<hex>"}
 
-Its previous is the source's current range entry: the marker, or the latest upgrade
-entry. The `extends:` lines (section 4) let it follow only those two kinds, so it can't
-be a root, and the tip rule keeps the chain a single line: two upgrades written against
-the same tip can't both land. The range in force is the one in the chain's last entry.
-A rollback is an upgrade entry carrying the older range.
+`build` is the sha256 of the program's executable, which the runner computes from its
+own executable at start. `version` is for people reading the log. Its previous is the
+source's latest chain entry: the marker, or the previous deploy entry. The `extends:`
+lines (section 4) let it follow only those two kinds, so it can't be a root, and the tip
+rule keeps the chain a single line: two deploys written against the same tip can't both
+land. The build in force is the one in the chain's last entry. The marker carries no
+build: setup rewrites it after every reboot from the manifest, and `once:` would refuse it
+the moment its bytes named a build that a later deploy had replaced.
 
-**The step**, run by hand as its own one-shot unit and its own user:
-1. Stop the source's module unit.
-2. Read the source's marker and upgrade entries, and take the chain's tip. If the tip
-   already carries the new range, write nothing: an earlier run of the step got there.
-3. Write the upgrade entry with that tip as its previous.
-4. Deploy the new build and start its unit.
+**The deploy step**, a one-shot unit with its own user, per source:
+1. **Stand the old build down.** The step's unit has `Conflicts=` on the source's module
+   unit, so systemd stops the module before the step runs. On `SIGTERM` the runner reads
+   no further event, waits for the result of its one write in flight, closes its logbook
+   connection and exits 0. The step goes on only if the module unit's result is `success`.
+   If the runner was killed (the stop timed out, or it crashed), a write may still be in
+   flight, so the step writes nothing and fails its unit.
+2. Read the source's marker and deploy entries and take the chain's tip. If the tip
+   already names this build, write nothing: an earlier run of the step got there.
+3. Write the deploy entry with that tip as its previous.
+4. Start the module unit with the new build.
 
-Unlike the marker, an upgrade entry names a previous, so a retry after a lost
-acknowledgement is not a duplicate: it gets `refused not-tip`, naming the entry that
-landed. The step therefore answers every result but `ok` by reading the tip again (step
-2): if the tip carries the new range, it is done; if not, it fails its unit. A
-`refused kind-may-not-follow` or `refused hole` fails it too, since the logbook is not
-what this design assumes.
+So no answer from the old build can land after the deploy entry: its last write was
+answered before it exited, and nothing else sends its kind. A write's result reads:
+- `ok`, or `refused duplicate`: the same bytes are in the log, done. A retry after a lost
+  acknowledgement resends the same bytes, so it comes back as a duplicate, because the
+  logbook checks for identical bytes before the tip.
+- `refused not-tip`: another entry took the tip. Read the tip again (step 2): if it names
+  this build, done; if not, fail the unit.
+- `refused kind-may-not-follow`, `refused hole`, or no result after retries: fail the unit.
+
+One package can carry several translators: is_whatsapp_module runs two. Its deploy writes
+one deploy entry per source, each on its own chain.
 
 **What the runner does with it** (sections 2 and 3):
-- It reads the upgrade entries on its one subscription, and the range in force is the
-  last one read. At `CaughtUp`, a version outside it exits 11.
+- It reads the deploy entries on its one subscription. At `CaughtUp` it exits 11 unless
+  the chain's last entry names its own build.
 - An answer that differs from its recomputation only sets a flag during replay, and every
-  range entry clears the flag. So an answer an earlier build wrote is excused by the
-  upgrade after it, and one written after the latest upgrade is not.
-- Answers from before the upgrade still mark their events answered. No event is answered
+  deploy entry clears the flag. So an answer an earlier build wrote is excused by the
+  deploy after it. Answers written since the latest deploy came from this exact build, so
+  a difference among them means the translator is not deterministic, and the program
+  exits 11.
+- Answers from before a deploy still mark their events answered. No event is answered
   twice, and the gap check is unchanged.
-- An upgrade entry arriving live whose range excludes the running build stops it with 11.
-  If an old build races the step and writes after the upgrade entry, the new build
-  compares that answer, and a difference stops it with 11.
-- The marker alone decides `before-module-started`. An upgrade moves the range, never the
+- A deploy entry that arrives live, naming another build, stops it with 11: an alarm, since
+  the step stands the old build down before writing.
+- A chain entry it can't read, a hole on the chain, a body that doesn't decode, or a
+  `module` that differs from the marker's stops it with 12. Falling back to the last
+  readable entry would let an old build answer under a deploy it can't see.
+- The marker alone decides `before-module-started`. A deploy changes the build, never the
   start position.
 
-**Why that is safe.** State is rebuilt from events, so the new build learns its own state
-over the whole history, exactly as it would on a fresh logbook holding the same events.
-Old answers are already decided and end their chains, so nothing reads them for meaning
-again. The station's `DecidedSoFar` is built only from the station's own decisions and
-never re-reads an answer (docking-station-20 checked).
+**What a deploy accepts.** A deploy that changes meaning is section 3's fork, accepted on
+purpose and bounded to one source and to events before the deploy entry:
+- Answers recorded before the deploy stand, and so do the station's decisions on them. An
+  event the old build answered keeps its old meaning, and the answer the new build would
+  give is never written. Answers the station had not yet decided when the deploy landed
+  are decided as written.
+- The new build steps every event from the start, so its state is what its own code
+  learns from the whole history. The station's `DecidedSoFar` still holds the decisions
+  the old answers became. Where the two disagree, for instance an event the old build
+  admitted and the new build would answer nothing-to-admit, an edit, reaction or reply to
+  that message joins two histories.
+- If the build changes how an event's (address, key) is derived, the station's
+  `DuplicateEvent` won't match a redelivery across the deploy with its first delivery.
+- If it changes how an address or source message id is derived, an edit or reaction to a
+  message from before the deploy won't find that message's trajectory in `DecidedSoFar`.
+- An answer recorded before a deploy is never compared again.
 
-**What it costs:**
-- one kind per source, two `extends:` lines, and a step run by hand;
-- an answer recorded before an upgrade is never checked again;
-- if the fix changes how an event's (address, key) is derived, the station's
-  `DuplicateEvent` won't match a redelivery across the upgrade with its first delivery;
-- if it changes how an address or source message id is derived, an edit or reaction to a
-  message from before the upgrade won't find that message's trajectory in `DecidedSoFar`.
+`DecidedSoFar` is built only from the station's own decisions and never re-reads an
+answer (docking-station-20 checked), so nothing else relies on an old answer keeping its
+meaning. A new logbook would lose the keys, trajectories and every other module's state
+along with the old answers. The deploy keeps them, at the costs above.
 
-A new logbook loses all of those too, since it forgets every key and trajectory, so the
-upgrade is strictly cheaper. What still starts a new logbook is a breaking change to the
+**A rollback is a forward deploy of older code.** It writes a deploy entry naming the
+older build. It does not undo anything: answers, decisions, keys and actions taken under
+the newer build stand, and the events the newer build answered stay answered. Undoing a
+meaning needs a new logbook. What still starts a new logbook is a breaking change to the
 station or the wire (section 5).
 
 ## Open questions
 
-0. The source upgrade (section 6) has not been through a design strike. The rest of the
-   design was struck three times; this mechanism is new since round 3 and gets a narrow
-   strike of its own before anything is built on it.
+0. The deploy chain (section 6) came out of a narrow strike on the source upgrade (7 Dec,
+   RECAST 4/4, no DISSOLVE, the chain itself held). Its findings are folded, and Nick
+   chose the exact-build pin written by the deploy over the package caret range. The
+   drained stand-down and the deploy-written entry are new since that strike.
 1. The runner is a package of its own, not part of docking_station_api: it needs the
    logbook client, and a vocabulary that every module and the station depend on shouldn't
    pull in a client (docking-station-20 and this module agree). What remains open is its
