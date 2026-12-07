@@ -291,12 +291,8 @@ final class LinkedSender {
   /// [json] as a sender, read strictly.
   factory LinkedSender.fromJson(JsonObject json) {
     _allowOnly(json, const {'lid', 'phoneNumber'}, 'LinkedSender');
-    WhatsAppJid? jid(String field) => switch (json.stringOrNull(field)) {
-      null => null,
-      final text =>
-        WhatsAppJid.parse(text) ??
-            (throw JsonFieldException(field, 'a WhatsApp address')),
-    };
+    WhatsAppJid? jid(String field) =>
+        json.parsedOrNull(field, WhatsAppJid.parse, 'a WhatsApp address');
     return of(lid: jid('lid'), phoneNumber: jid('phoneNumber')) ??
         (throw const FormatException(
           'a sender needs a LID or a phone number, each on its own server',
@@ -452,21 +448,21 @@ typedef _Common = ({
 });
 
 _Common _readCommon(JsonObject json) => (
-  chat:
-      LinkedChat.parse(json.string('chat')) ??
-      (throw JsonFieldException('chat', 'a LID or a group')),
+  chat: json.parsed('chat', LinkedChat.parse, 'a LID or a group'),
   id: _messageId(json, 'id'),
   sender: LinkedSender.fromJson(json.object('sender')),
-  sentAt: switch (DateTime.tryParse(json.string('sentAt'))) {
-    final at? when at.isUtc => at,
-    _ => throw JsonFieldException('sentAt', 'a UTC time'),
-  },
+  sentAt: json.parsed('sentAt', _utcTime, 'a UTC time'),
   fromThisAccount: json.boolean('fromThisAccount'),
 );
 
+/// [text] as a time, only when it names UTC.
+DateTime? _utcTime(String text) => switch (DateTime.tryParse(text)) {
+  final at? when at.isUtc => at,
+  _ => null,
+};
+
 LinkedMessageId _messageId(JsonObject json, String field) =>
-    LinkedMessageId.parse(json.string(field)) ??
-    (throw JsonFieldException(field, 'a WhatsApp message id'));
+    json.parsed(field, LinkedMessageId.parse, 'a WhatsApp message id');
 
 void _allowOnly(JsonObject json, Set<String> fields, String what) {
   for (final key in json.keys) {
