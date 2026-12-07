@@ -220,6 +220,11 @@ How the runner reads each refusal:
   also covers a tip of another kind, or a tip it can't read. Under the reader table, a
   program may read only its own three kinds, so an entry it can't read is the logbook saying
   "not yours".
+- `refused kind-may-not-follow` (the `extends:` rule, below) stops the program with 12. The
+  runner only ever extends its own source's event, so on a logbook with the right table
+  this can't happen; it means the table is not the one this design assumes.
+- `refused hole <id>`: the event's chain is cut by a lost entry. The program stops with
+  12 too; healing a hole is the logbook operator's job, not a module's.
 
 **Which kind may extend which: the `extends:` rule, a prerequisite.** The tip rule alone
 checks no kinds. Two things go wrong without a kind rule:
@@ -299,16 +304,18 @@ prerequisite beside `extends:`** (Nick, 6 Dec; both ship in is_logbook 0.10.0):
     once: docking-station-set-up whatsapp-translator-started whatsapp-linked-translator-started
 
 The logbook accepts at most one entry of each kind a `once:` line names, from any writer
-by any path, and refuses a second as `refused once <existing id>`. Setup's user stays
-write-only. Identical bytes are answered `refused duplicate` before the `once:` check, so
-`refused once` always means different bytes. While the logbook has a hole (an entry whose
-bytes or kind it has lost), a write of a `once:` kind is answered `refused hole <id>`, so
-a lost marker can't let a second one in. infra's writer runs setup in an `ensure` mode
-(is_logbook 0.10.0 carries both rules):
-- written, or `refused duplicate`: done;
-- `refused once`: fail the unit, because a range changes only through the upgrade step
-  (open question 0);
-- `refused hole`: fail the unit; the logbook must be healed first;
+by any path, and refuses a second as `refused once-kind-again`, which names no entry.
+Setup's user stays write-only. Identical bytes are answered `refused duplicate` before the
+`once:` check, so `once-kind-again` always means different bytes. While the logbook has a
+hole (an entry whose bytes or kind it has lost), a write of a `once:` kind is answered
+`refused hole <id>`, so a lost marker can't let a second one in. Resending the hole's own
+bytes heals it, so setup resending a marker whose bytes were lost repairs the logbook
+rather than being refused. infra's writer runs setup in an `ensure` mode (is_logbook
+0.10.0 carries both rules):
+- written, `refused duplicate`, or a healed hole: done;
+- `refused once-kind-again`: fail the unit, because a range changes only through the
+  upgrade step (open question 0);
+- `refused hole`: fail the unit; another entry's bytes must be resent to heal it first;
 - a result it never heard: write again, since a retry lands or comes back as a duplicate.
 
 Fixing a failed setup means reverting the manifest; a second root could never have been
@@ -339,7 +346,9 @@ Today the station used the events for two things, and neither needs a body:
     - **11, a changed translation:** its package version is outside the logbook's recorded
       range, or an answer differs on replay, or a same-kind tip has a different body
       (section 3).
-    - **12, a foreign tip:** a tip of another kind, or one the program can't read (section 3).
+    - **12, not the logbook this design assumes:** a tip of another kind, one the program
+      can't read, `refused kind-may-not-follow`, or `refused hole` on its event's chain
+      (section 3).
     - **13, a step that threw:** a bug in the translator (section 2).
     - **14, an answer that doesn't decode:** the body it built fails the shared decoder
       (section 3).
