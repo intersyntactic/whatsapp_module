@@ -35,13 +35,17 @@ in one move rather than four copies.
 ## 1. What it writes: one answer per relayed event
 
 For every `<source>-event` entry, exactly one `<source>-translated` entry, whose previous
-line is that event (section 3). Its body is one of:
+line is that event (section 3). Its body names the build that wrote it (section 6) and
+one outcome:
 
-    {"translated": <encodeTranslatedEvent(...)>}
-    {"case": "nothing-to-admit"}
-    {"case": "event-unreadable"}
-    {"case": "before-module-started"}   (section 4)
+    {"build": "sha256:<hex>", "translated": <encodeTranslatedEvent(...)>}
+    {"build": "sha256:<hex>", "case": "nothing-to-admit"}
+    {"build": "sha256:<hex>", "case": "event-unreadable"}
+    {"build": "sha256:<hex>", "case": "before-module-started"}   (section 4)
 
+- `build` says which build answered, so the runner never has to work that out from where
+  the answer sits in the log (sections 3 and 6). The station reads it as part of the
+  answer and decides by the outcome alone.
 - The body doesn't name its event. The station reads the event from the answer's previous
   line (`Entry.previous`), which the logbook checked, so no second copy of the link can
   disagree with the first.
@@ -92,8 +96,8 @@ and its source's `<source>-translator-deployed` entries (section 6).
    and the subscription's `CaughtUp` item is the boundary: every entry before it is
    replay, every entry after it is live. At that point:
    - the program exits 11 unless the last deploy entry names its own build;
-   - it exits 11 if an answer read since the last deploy entry differed from what it
-     computed (section 3);
+   - it exits 11 if an answer bearing its own build differed from what it computed
+     (section 3);
    - the events with no answer must be a suffix of the events: the program writes in log
      order and waits for each write's acknowledgement before the next. An unanswered event
      followed by an answered one means something other than this program wrote, or the
@@ -104,21 +108,22 @@ and its source's `<source>-translator-deployed` entries (section 6).
    that has caught up and still has no marker exits 15 after a minute (section 4):
    setup writes every marker before any relay or module unit starts, so a missing marker
    means the source was never configured, its kind is mistyped, or its reads grant is
-   wrong. A deploy entry that arrives live, naming another build, stops the program with
-   11. That is an alarm: the deploy stands the old build down before it writes
-   (section 6).
+   wrong. A deploy entry that arrives live, naming another build, means this build has
+   been replaced: the program finishes the write it has in flight and exits 0, and the
+   deploy starts the new build (section 6).
 
-**One answer function.** An event's answer is one function of two things: what its step
-returned, and whether the event comes before the marker in log order. Before the marker,
-the answer is `{"case": "before-module-started"}` whatever the step returned. After it,
-the step's result decides: a translation, nothing-to-admit, or event-unreadable. The
-bytes this function produces are the only answer bytes there are: the program keeps
+**One answer function.** An event's answer is one function of three things: what its
+step returned, whether the event comes before the marker in log order, and the program's
+own build. Before the marker, the outcome is `before-module-started` whatever the step
+returned. After it, the step's result decides: a translation, nothing-to-admit, or
+event-unreadable. Every answer carries the build. The bytes this function produces are
+the only answer bytes there are: the program keeps
 them, writes them, and compares them with a recorded answer (section 3). There is no
 second producer whose output has to agree with the first.
 
 **One step per event.** An event is stepped exactly once per run. During replay, each
 step's result is kept with its event until that event's answer is read and compared, and
-then released whether it matched or not (a difference only sets a flag, section 3), so
+then released (section 3 says which answers are compared), so
 replay holds only the unanswered events, not the whole history. For an unanswered event, the answer built from that kept result is what the
 program writes. It never steps the event again to get it, since stepping twice would apply
 that event to the state twice. A live event is stepped once, and that step's result gives
@@ -164,30 +169,27 @@ unchanged build on its next start. An answer read before the marker has been see
 have come from this program, which writes nothing before then, so it stops the program
 with 11.
 
-**A recomputed answer that differs from the recorded one stops the program, unless a
-deploy entry comes after it.** Answers recorded before the source's latest deploy entry
-were written by an earlier build and may differ. Since replay reads in log order, the
-program meets those answers before the deploy entry that excuses them, so a difference
-only sets a flag, and each deploy entry clears it. At `CaughtUp` a set flag means a
-difference since the latest deploy. Every answer since then came from this exact build,
-so the translator gave two answers to one input: it is not deterministic, and the program
-exits 11. A live answer is compared too, and one that differs stops the program with 11
-at once.
+**The program compares only the answers its own build wrote.** Every answer names its
+build (section 1). An answer bearing another build was written by that build and stands:
+it marks its event answered and is never compared, wherever it sits in the log, even after
+a deploy entry. An answer bearing this program's own build must equal what it computes
+now. A difference means the same build gave two answers to one input, so the translator
+is not deterministic, and the program exits 11, whether it meets the answer in replay or
+live. A build that comes back after a rollback is compared against every answer it ever
+wrote.
 
 **The pin is the exact build** (Nick, 7 Dec). Comparing answers can't catch every change
 of meaning: a new build can match every recorded answer while learning different state
 (Teams' Entra ids, Slack's own posts), and its next live answer then comes from a fork. A
 version range can't catch that either, since it lets a patch run unrecorded. So every
-deploy writes a deploy entry naming the sha256 of the executable it puts in force
-(section 6), and at `CaughtUp` a program whose own executable hashes to anything else
-exits 11. Every change of code is then a recorded deploy, written by the deploy itself,
+deploy writes a deploy entry naming the sha256 of the image it puts in force (section 6),
+and at `CaughtUp` a program whose own executable hashes to anything else exits 11. Every change of code is then a recorded deploy, written by the deploy itself,
 and no person has to judge whether a release changed meaning. The program checks its
 build before it answers anything (section 2), so a build that isn't in force has no path
 to writing an answer. The marker carries no build (section 6).
 
 An exact pin costs one deploy entry per deploy, written by the deploy, not a new logbook
-per release. Two instances that overlap at a restart run the same build. The station and
-every module
+per release. The station and every module
 program also lock the same docking_station_api minor, checked at deploy, so a module can't
 write an answer the station is too old to read. At run time the runner also decodes each
 answer body with the shared decoder before sending it, and exits if that fails (status 14,
@@ -215,11 +217,14 @@ attachment to an unowned parent is refused `parent-unowned`.
 How the runner reads each refusal:
 
 - `refused duplicate`: its own answer is already there. That is the acknowledgement.
-- `refused not-tip`, naming an answer of its own kind whose body equals what it computed:
-  already answered, by an earlier run of the same build.
-- `refused not-tip` naming anything else stops the program loudly. That covers an answer
-  of its own kind with a different body, which is the replay stop above arriving late. It
-  also covers a tip of another kind, or a tip it can't read. Under the reader table, a
+- `refused not-tip`, naming an answer of its own kind: read it. If it bears another
+  build, that build answered first (an old build's last write can land after the deploy
+  that replaced it) and its answer stands. If it bears this build and equals what it
+  computed, an earlier run of this build answered. Either way the event is answered.
+- `refused not-tip` naming an answer of its own kind that bears this build with a
+  different body stops the program with 11: the comparison above, arriving late.
+- `refused not-tip` naming a tip of another kind, or a tip it can't read, stops the
+  program with 12. Under the reader table, a
   program may read only its own four kinds, so an entry it can't read is the logbook saying
   "not yours".
 - `refused kind-may-not-follow` (the `extends:` rule, below) stops the program with 12. The
@@ -348,9 +353,9 @@ Today the station used the events for two things, and neither needs a body:
     the unit stays failed rather than replaying the logbook in a loop. Each stop has its own
     status, so the alert can say which it was:
     - **10, a gap:** an unanswered event before an answered one (section 2).
-    - **11, not the build in force:** its executable isn't the build the last deploy entry
-      names, or an answer since the latest deploy entry differs, or a same-kind tip has a
-      different body, or a deploy entry naming another build arrives live (sections 2, 3
+    - **11, not the build in force, or not deterministic:** its executable isn't the build
+      the last deploy entry names (including any launch that isn't the stored image), or an
+      answer bearing its own build differs from what it computes now (sections 2, 3
       and 6).
     - **12, not the logbook this design assumes:** a tip of another kind, one the program
       can't read, `refused kind-may-not-follow`, `refused hole` on its event's chain, or a
@@ -464,20 +469,31 @@ ruled these costs acceptable (6 Dec).
 
 ## 6. Deploying a build: the deploy chain
 
-Every deploy of a module program records the exact build it puts in force, and that
-build alone may answer for its source until the next deploy (Nick, 7 Dec). A translator
-fix that changes what an event means is therefore an ordinary deploy, not a new logbook:
-it wipes no other module's state and none of the station's history, and it needs no
-second answer to any event. Nobody decides whether a release changed meaning; every
-change of build is recorded, so none can slip through as a patch.
+Every deploy of a module program records the exact build it puts in force, and from then
+only that build may start for its source (Nick, 7 Dec). Every answer names the build that
+wrote it (section 1). A translator fix that changes what an event means is therefore an
+ordinary deploy, not a new logbook: it wipes no other module's state and none of the
+station's history, and it needs no second answer to any event. Nobody decides whether a
+release changed meaning; every change of build is recorded, so none can slip through as a
+patch.
+
+**A build is an image.** A module program is compiled with `dart compile exe`, and the
+image is stored once, immutably, at a path named by its own sha256
+(`/opt/intersyntactic/images/sha256-<hex>`). A deploy adds an image and never changes or
+removes one a unit may be running, so deploying one source can't change what another
+source runs, even when both come from one package, as is_whatsapp_module's two programs
+do. The module unit's `ExecStart` is the image path its source's latest deploy entry
+names. At start the runner hashes its own executable (`Platform.resolvedExecutable`,
+symlinks resolved); a program started any other way, such as `dart run`, hashes the Dart
+VM instead and exits 11. A rebuild that produces different bytes is a different build,
+which is harmless: its answers carry its own build.
 
 **The deploy entry.** `<source>-translator-deployed`, written by the deploy:
 
     {"module": "is_whatsapp_module", "version": "0.2.3", "build": "sha256:<hex>"}
 
-`build` is the sha256 of the program's executable, which the runner computes from its
-own executable at start. `version` is for people reading the log. Its previous is the
-source's latest chain entry: the marker, or the previous deploy entry. The `extends:`
+`build` is the image's sha256. `version` is for people reading the log. Its previous is
+the source's latest chain entry: the marker, or the previous deploy entry. The `extends:`
 lines (section 4) let it follow only those two kinds, so it can't be a root, and the tip
 rule keeps the chain a single line: two deploys written against the same tip can't both
 land. The build in force is the one in the chain's last entry. The marker carries no
@@ -485,19 +501,18 @@ build: setup rewrites it after every reboot from the manifest, and `once:` would
 the moment its bytes named a build that a later deploy had replaced.
 
 **The deploy step**, a one-shot unit with its own user, per source:
-1. **Stand the old build down.** The step's unit has `Conflicts=` on the source's module
-   unit, so systemd stops the module before the step runs. On `SIGTERM` the runner reads
-   no further event, waits for the result of its one write in flight, closes its logbook
-   connection and exits 0. The step goes on only if the module unit's result is `success`.
-   If the runner was killed (the stop timed out, or it crashed), a write may still be in
-   flight, so the step writes nothing and fails its unit.
+1. Store the image at its hash path, if it isn't there already.
 2. Read the source's marker and deploy entries and take the chain's tip. If the tip
    already names this build, write nothing: an earlier run of the step got there.
 3. Write the deploy entry with that tip as its previous.
-4. Start the module unit with the new build.
+4. Point the module unit's `ExecStart` at the image, `reset-failed` it and restart it.
 
-So no answer from the old build can land after the deploy entry: its last write was
-answered before it exited, and nothing else sends its kind. A write's result reads:
+Nothing waits for the old build to stop before step 3. The old build may still be
+answering when the deploy entry lands; its answers name its own build, so they are
+attributed correctly wherever they fall in the log. When it reads the deploy entry it
+finishes its write in flight and exits 0 (section 2), and step 4's restart stops it in any
+case. A step that dies anywhere is rerun from the top: step 1 and step 2 find what an
+earlier run did, and the old build keeps running until step 4. A write's result reads:
 - `ok`, or `refused duplicate`: the same bytes are in the log, done. A retry after a lost
   acknowledgement resends the same bytes, so it comes back as a duplicate, because the
   logbook checks for identical bytes before the tip.
@@ -505,21 +520,23 @@ answered before it exited, and nothing else sends its kind. A write's result rea
   this build, done; if not, fail the unit.
 - `refused kind-may-not-follow`, `refused hole`, or no result after retries: fail the unit.
 
-One package can carry several translators: is_whatsapp_module runs two. Its deploy writes
-one deploy entry per source, each on its own chain.
+One package can carry several translators: is_whatsapp_module runs two. Its deploy runs
+the step once per source, each on its own chain and unit.
+
+On a new logbook, setup writes the markers and no deploy entry exists, so a module unit
+started at boot exits 11 at `CaughtUp`. That is expected, not an alarm. The new
+logbook's procedure runs every source's deploy step after setup, and step 4 starts each
+module. After that, a module unit started at boot finds its deploy entry and runs.
 
 **What the runner does with it** (sections 2 and 3):
 - It reads the deploy entries on its one subscription. At `CaughtUp` it exits 11 unless
   the chain's last entry names its own build.
-- An answer that differs from its recomputation only sets a flag during replay, and every
-  deploy entry clears the flag. So an answer an earlier build wrote is excused by the
-  deploy after it. Answers written since the latest deploy came from this exact build, so
-  a difference among them means the translator is not deterministic, and the program
-  exits 11.
-- Answers from before a deploy still mark their events answered. No event is answered
-  twice, and the gap check is unchanged.
-- A deploy entry that arrives live, naming another build, stops it with 11: an alarm, since
-  the step stands the old build down before writing.
+- It compares only answers that bear its own build, and a difference exits 11: the same
+  build answered one input two ways. Answers bearing other builds mark their events
+  answered and stand.
+- No event is answered twice, and the gap check is unchanged.
+- A deploy entry that arrives live, naming another build, means it has been replaced: it
+  finishes its write in flight and exits 0.
 - A chain entry it can't read, a hole on the chain, a body that doesn't decode, or a
   `module` that differs from the marker's stops it with 12. Falling back to the last
   readable entry would let an old build answer under a deploy it can't see.
@@ -527,11 +544,15 @@ one deploy entry per source, each on its own chain.
   start position.
 
 **What a deploy accepts.** A deploy that changes meaning is section 3's fork, accepted on
-purpose and bounded to one source and to events before the deploy entry:
-- Answers recorded before the deploy stand, and so do the station's decisions on them. An
-  event the old build answered keeps its old meaning, and the answer the new build would
-  give is never written. Answers the station had not yet decided when the deploy landed
-  are decided as written.
+purpose and bounded to one source and to the events the old build answered:
+- Answers the old build wrote stand, and so do the station's decisions on them. An event
+  the old build answered keeps its old meaning, and the answer the new build would give
+  is never written. Answers the station had not yet decided when the deploy landed are
+  decided as written.
+- The moment of a deploy is fuzzy by the old build's last moments: it may answer events
+  after the deploy entry lands, until it reads that entry or step 4 restarts it. Those
+  answers name the old build and stand like the rest. Fencing them out would need the
+  logbook to tie write permission to the deploy, a larger change for a window of seconds.
 - The new build steps every event from the start, so its state is what its own code
   learns from the whole history. The station's `DecidedSoFar` still holds the decisions
   the old answers became. Where the two disagree, for instance an event the old build
@@ -541,7 +562,8 @@ purpose and bounded to one source and to events before the deploy entry:
   `DuplicateEvent` won't match a redelivery across the deploy with its first delivery.
 - If it changes how an address or source message id is derived, an edit or reaction to a
   message from before the deploy won't find that message's trajectory in `DecidedSoFar`.
-- An answer recorded before a deploy is never compared again.
+- An answer is compared only by the build that wrote it, so an old build's answers are
+  checked again only if that build is deployed again.
 
 `DecidedSoFar` is built only from the station's own decisions and never re-reads an
 answer (docking-station-20 checked), so nothing else relies on an old answer keeping its
@@ -549,17 +571,21 @@ meaning. A new logbook would lose the keys, trajectories and every other module'
 along with the old answers. The deploy keeps them, at the costs above.
 
 **A rollback is a forward deploy of older code.** It writes a deploy entry naming the
-older build. It does not undo anything: answers, decisions, keys and actions taken under
+older build, whose image is still stored. The older build is compared against every answer
+it wrote before, so a rollback can't hide its non-determinism. It does not undo anything: answers, decisions, keys and actions taken under
 the newer build stand, and the events the newer build answered stay answered. Undoing a
 meaning needs a new logbook. What still starts a new logbook is a breaking change to the
 station or the wire (section 5).
 
 ## Open questions
 
-0. The deploy chain (section 6) came out of a narrow strike on the source upgrade (7 Dec,
-   RECAST 4/4, no DISSOLVE, the chain itself held). Its findings are folded, and Nick
-   chose the exact-build pin written by the deploy over the package caret range. The
-   drained stand-down and the deploy-written entry are new since that strike.
+0. The deploy chain (section 6) has had two narrow strikes (7 Dec, each RECAST 4/4, no
+   DISSOLVE, the chain itself held), and both rounds' findings are folded. Nick chose the
+   exact-build pin written by the deploy. Answers naming their build, and content-addressed
+   images, are new since round 2 and get the third and last narrow round. The station
+   side follows: the answer body gains `build` (section 1), so the shared decoder in
+   docking_station_api and the station doc both carry it. The station decides by the
+   outcome and ignores the build.
 1. The runner is a package of its own, not part of docking_station_api: it needs the
    logbook client, and a vocabulary that every module and the station depend on shouldn't
    pull in a client (docking-station-20 and this module agree). What remains open is its
