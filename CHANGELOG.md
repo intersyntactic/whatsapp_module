@@ -4,6 +4,11 @@ Each version is tagged `is_whatsapp_module-vX.Y.Z` (annotated) on main.
 From 0.0.7 each is also published on pub.dev; earlier versions are tags
 only, pinned by git.
 
+## 0.0.9
+
+- Moves to is_airlock_api ^0.32.0. `WritesReplyContentForDriver`, the one
+  name this package takes from it, is unchanged; no code here changes.
+
 ## 0.0.8
 
 - Moves to is_docking_station_api ^0.21.0, is_airlock_api ^0.31.0,
