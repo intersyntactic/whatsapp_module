@@ -11,16 +11,16 @@ environment:
 
 dependencies:
   characters: ^1.4.1
-  checked_json: ^0.5.0
+  checked_json: ^0.6.0
   crypto: ^3.0.6
   is_airlock_api: ^0.34.0
-  is_conversation_vocabulary: ^0.6.0
+  is_conversation_vocabulary: ^0.7.0
   is_docking_station_api: ^0.23.0
-  is_relayed_event_vocabulary: ^0.4.0
-  is_shapes: ^0.7.1
+  is_relayed_event_vocabulary: ^0.5.0
+  is_shapes: ^0.8.0
   is_sign_in_vocabulary: ^0.1.4
-  is_web_address_vocabulary: ^0.2.0
-  is_web_request_vocabulary: ^0.5.0
+  is_web_address_vocabulary: ^0.2.1
+  is_web_request_vocabulary: ^0.6.0
 
 dev_dependencies:
   is_content_id: ^0.2.0
