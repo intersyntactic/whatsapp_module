@@ -4,6 +4,17 @@ Each version is tagged `is_whatsapp_module-vX.Y.Z` (annotated) on main.
 From 0.0.7 each is also published on pub.dev; earlier versions are tags
 only, pinned by git.
 
+## 0.0.9
+
+- Moves to is_airlock_api ^0.34.0, is_conversation_vocabulary ^0.6.0,
+  is_docking_station_api ^0.23.0, is_relayed_event_vocabulary ^0.4.0,
+  is_sign_in_vocabulary ^0.1.4 and is_logbook_format ^0.5.0 (dev).
+  `WritesReplyContentForDriver`, the one name taken from is_airlock_api, is
+  unchanged.
+- The Cloud route still hands out no reply endpoint: WhatsApp nests its
+  text at `text.body`, which conversation vocabulary 0.6's pinned body
+  can't express. The route waits for its writer's own body shape.
+
 ## 0.0.8
 
 - Moves to is_docking_station_api ^0.21.0, is_airlock_api ^0.31.0,
