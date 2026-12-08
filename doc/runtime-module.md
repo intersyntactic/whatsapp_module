@@ -299,9 +299,9 @@ Each program runs as its own OS user:
     extends: whatsapp-translator-deployed        whatsapp-translator-started whatsapp-translator-deployed
     extends: whatsapp-linked-translator-deployed whatsapp-linked-translator-started whatsapp-linked-translator-deployed
 
-Setup's user sends the `-translator-started` markers (below). The deploy step's user
-sends the `-translator-deployed` entries, and reads its sources' markers and deploy
-entries (section 6).
+Setup's user (`logbook-setup`) sends the `-translator-started` markers (below). The
+deploy step's user (`deploys-translators-for-operator`) sends the `-translator-deployed`
+entries, and reads its sources' markers and deploy entries (section 6).
 
 **Setup runs before anything that writes.** The logbook accepts writes from the moment it
 starts, before setup has written anything, so an ordering rule has to hold the window
@@ -444,8 +444,9 @@ Today the station used the events for two things, and neither needs a body:
   program (section 2). "Before the marker" is a fixed fact of the log, so every replay
   computes the same answers. Setup's user, not the module's, sends the marker's kind.
 
-The source set has six homes:
-- the station's configuration;
+The source set has seven homes:
+- the station's `--translated-event-sources` file, a JSON list of source names that infra generates whole (config.json keeps only addressesLetIn);
+- each relay's sender line (`<relay user> <source>-event`);
 - each module's sender line;
 - the station's `reads:` grant;
 - each module's own `reads:` grant;
@@ -454,8 +455,10 @@ The source set has six homes:
 
 The deploy step's sender and reads lines come from the same list. A check that they
 agree is the wrong shape, because it finds a disagreement after it is deployed. Instead,
-one manifest, which lists each source with its kinds, generates all six, so they can't
-disagree. A hand-written `extends:` line would bring back the
+one manifest, one line per source (`<source> <relay user> <module package>`, every kind
+derived from the source), generates all seven, so they can't disagree. Since only the
+manifest writes a `<source>-event` row, each event kind has exactly one writer, and a
+hand-written table that names a source kind is refused. A hand-written `extends:` line would bring back the
 disagreement the manifest exists to remove, and a missing one silently refuses every
 answer for its source. Infra owns it, since infra writes the logbook's tables and
 the units.
