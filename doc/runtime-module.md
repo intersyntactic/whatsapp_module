@@ -187,6 +187,11 @@ sent an answer, not for the executable, so any process running as the module's u
 write any `build`. That is the same trust boundary as the answer itself: the sender table
 names users.
 
+A `build` has exactly one written form: `sha256:` followed by 64 lowercase hex digits
+(`^sha256:[0-9a-f]{64}$`), in answers and deploy entries alike. Anything else fails to
+parse rather than being normalised, because the runner compares builds as equal strings,
+and one hash written two ways would read as two builds.
+
 **The pin is the exact build** (Nick, 7 Dec). Comparing answers can't catch every change
 of meaning: a new build can match every recorded answer while learning different state
 (Teams' Entra ids, Slack's own posts), and its next live answer then comes from a fork. A
