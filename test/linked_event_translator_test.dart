@@ -48,21 +48,29 @@ LinkedReply replyTo({required bool toTheAgent, String id = '3EB0Q'}) =>
     );
 
 /// [bytes] as the docking station hands them over.
-TranslatedEvent translate(List<int> bytes) {
+StepTaken<Null> translate(List<int> bytes) {
   final (kind, entry) = encodeRelayedEvent(
     LinkedEventTranslator.whatsappLinked,
     at: DateTime.utc(2026, 11, 29),
     bytes: Uint8List.fromList(bytes),
   );
   final event = RelayedEvent.read(ObjectId.parse('0' * 64)!, kind, entry)!;
-  return translator.step(translator.start, event).$2;
+  return translator.step(translator.start, event);
 }
 
-TranslatedEvent translateEntry(LinkedEntry e) =>
+StepTaken<Null> translateEntry(LinkedEntry e) =>
     translate(utf8.encode(jsonEncode(e.toJson())));
 
-MessageSaid saidOf(TranslatedEvent event) =>
-    event is MessageSaid ? event : fail('not something said: $event');
+MessageSaid saidOf(StepTaken<Object?> step) => switch (step) {
+  EventTranslated(event: final MessageSaid said) => said,
+  _ => fail('not something said: $step'),
+};
+
+final nothingToAdmit = isA<EventTranslated<Object?>>().having(
+  (s) => s.event,
+  'event',
+  isA<NothingToAdmit>(),
+);
 
 void main() {
   test('a text in a group is something said there, by its LID', () {
@@ -181,9 +189,23 @@ void main() {
   test('the account\'s own messages are nothing to admit', () {
     expect(
       translateEntry(message(fromThisAccount: true, sender: theAgent)),
-      isA<NothingToAdmit>(),
+      nothingToAdmit,
     );
   });
+
+  for (final (name, id) in [
+    ('longer than an event key holds', 'A' * 601),
+    ('not printable ASCII', '3EB0é'),
+  ]) {
+    test('a text whose message id is $name is unreadable, not dropped', () {
+      // No LinkedMessageId holds it, so it goes into the JSON as raw text.
+      final json = {...message().toJson(), 'id': id};
+      expect(
+        translate(utf8.encode(jsonEncode(json))),
+        isA<EventUnreadable<Null>>(),
+      );
+    });
+  }
 
   test('a poll is nothing to admit yet', () {
     expect(
@@ -196,12 +218,15 @@ void main() {
           ),
         ),
       ),
-      isA<NothingToAdmit>(),
+      nothingToAdmit,
     );
   });
 
-  test('bytes that are no entry are nothing to admit', () {
-    expect(translate(utf8.encode('not json')), isA<NothingToAdmit>());
-    expect(translate(utf8.encode('{"kind":"message"}')), isA<NothingToAdmit>());
+  test('bytes that are no entry are unreadable', () {
+    expect(translate(utf8.encode('not json')), isA<EventUnreadable<Null>>());
+    expect(
+      translate(utf8.encode('{"kind":"message"}')),
+      isA<EventUnreadable<Null>>(),
+    );
   });
 }

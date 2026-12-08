@@ -4,6 +4,23 @@ Each version is tagged `is_whatsapp_module-vX.Y.Z` (annotated) on main.
 From 0.0.7 each is also published on pub.dev; earlier versions are tags
 only, pinned by git.
 
+## 0.3.0
+
+- Moves to is_docking_station_api ^0.26.0, is_airlock_api ^0.38.0,
+  is_conversation_vocabulary ^0.9.0 and is_content_id ^0.2.1 (dev), the
+  checked_json 0.6 window's pins.
+- Breaking: both translators' `step` returns a `StepTaken`.
+  `EventTranslated` carries what it returned before.
+- A body that can't be read is now `EventUnreadable`, not `NothingToAdmit`,
+  so the station decides it unreadable and logs it instead of dropping it
+  silently. That covers a linked entry that doesn't parse, a Cloud body
+  that isn't a webhook, and a text message whose id, group id or author
+  doesn't parse. Statuses, other message types and the account's own
+  messages are still `NothingToAdmit`.
+- New: `MessagesChange.leftOutAMessage` and
+  `WhatsAppDelivery.leftOutAMessage`, which say whether a `messages` change
+  held a message the parser couldn't read and left out.
+
 ## 0.2.0
 
 - Moves to is_airlock_api ^0.37.0. `WritesReplyContentForDriver`, the one
