@@ -4,6 +4,15 @@ Each version is tagged `is_whatsapp_module-vX.Y.Z` (annotated) on main.
 From 0.0.7 each is also published on pub.dev; earlier versions are tags
 only, pinned by git.
 
+## 0.1.0
+
+- Moves to checked_json ^0.6.0, is_shapes ^0.8.0, is_airlock_api ^0.36.0,
+  is_docking_station_api ^0.24.0, is_conversation_vocabulary ^0.8.0,
+  is_relayed_event_vocabulary ^0.6.0, is_web_request_vocabulary ^0.7.0 and
+  is_web_address_vocabulary ^0.3.0. No public name here changes.
+- A linked entry's fields are read with checked_json's `parsed` and
+  `parsedOrNull`, so a refusal names the field's path and never its value.
+
 ## 0.0.9
 
 - Moves to is_airlock_api ^0.34.0, is_conversation_vocabulary ^0.6.0,

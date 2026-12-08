@@ -65,6 +65,7 @@ void main() {
           RedirectsStayUnder(
             AddressPrefix.of(r.origin, whatsappSendPrefix(phone)),
           ),
+          keeps: const KeepsWholeBody(),
         ),
         isNotNull,
       );
