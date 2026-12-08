@@ -440,7 +440,7 @@ Today the station used the events for two things, and neither needs a body:
   computes the same answers. Setup's user, not the module's, sends the marker's kind.
 
 The source set has seven homes:
-- the station's configuration;
+- the station's `--translated-event-sources` file, a JSON list of source names that infra generates whole (config.json keeps only addressesLetIn);
 - each relay's sender line (`<relay user> <source>-event`);
 - each module's sender line;
 - the station's `reads:` grant;
