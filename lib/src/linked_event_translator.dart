@@ -40,47 +40,52 @@ final class LinkedEventTranslator implements TranslatesRelayedEvents<Null> {
   Null get start => null;
 
   @override
-  (Null, TranslatedEvent) step(Null state, RelayedEvent event) {
+  StepTaken<Null> step(Null state, RelayedEvent event) {
     final LinkedEntry entry;
     try {
       entry = LinkedEntry.fromJson(JsonObject.decode(utf8.decode(event.bytes)));
     } on FormatException {
-      return (null, const NothingToAdmit());
+      return const EventUnreadable();
     }
-    return (null, _translate(entry) ?? const NothingToAdmit());
+    return _translate(entry);
   }
 
-  static MessageSaid? _translate(LinkedEntry entry) {
+  static StepTaken<Null> _translate(LinkedEntry entry) {
     if (entry case LinkedMessage(
       fromThisAccount: false,
       content: LinkedText(:final text),
     )) {
       final source = SourceMessageId.parse(entry.id.value);
       final key = EventKey.parse(entry.id.value);
-      if (source == null || key == null) return null;
+      // A text message whose id no event key can hold is still a message:
+      // unreadable is decided and logged, where nothing-to-admit is silent.
+      if (source == null || key == null) return const EventUnreadable();
       final address = entry.chat.address();
-      return MessageSaid(
-        addressInExternalSystem: address,
-        containingAddress: null,
-        addressedTo: null,
-        replyEndpoint: RepliesThroughDriverToAddress(address),
-        conversationKind: entry.chat.isGroup
-            ? ConversationKind.groupChat
-            : ConversationKind.oneToOne,
-        forTheAgent: whetherForTheAgent(entry),
-        key: key,
-        node: UserSaid(
-          author: entry.sender.actorId(),
-          source: source,
-          text: text,
-          quotes: switch (entry.replyTo) {
-            final reply? => _quote(reply),
-            null => null,
-          },
+      return EventTranslated(
+        null,
+        MessageSaid(
+          addressInExternalSystem: address,
+          containingAddress: null,
+          addressedTo: null,
+          replyEndpoint: RepliesThroughDriverToAddress(address),
+          conversationKind: entry.chat.isGroup
+              ? ConversationKind.groupChat
+              : ConversationKind.oneToOne,
+          forTheAgent: whetherForTheAgent(entry),
+          key: key,
+          node: UserSaid(
+            author: entry.sender.actorId(),
+            source: source,
+            text: text,
+            quotes: switch (entry.replyTo) {
+              final reply? => _quote(reply),
+              null => null,
+            },
+          ),
         ),
       );
     }
-    return null;
+    return const EventTranslated(null, NothingToAdmit());
   }
 
   static Quote? _quote(LinkedReply reply) {

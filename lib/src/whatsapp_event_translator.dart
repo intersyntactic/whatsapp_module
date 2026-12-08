@@ -57,30 +57,39 @@ final class WhatsAppEventTranslator
   WhatsAppMessageAuthors get start => WhatsAppMessageAuthors.none;
 
   @override
-  (WhatsAppMessageAuthors, TranslatedEvent) step(
+  StepTaken<WhatsAppMessageAuthors> step(
     WhatsAppMessageAuthors state,
     RelayedEvent event,
   ) {
     final delivery = WhatsAppDelivery.parse(event.bytes);
-    if (delivery == null) return (state, const NothingToAdmit());
+    // The relay records a message it can't read as its own one-item body,
+    // so leaving it out here would drop it with nothing said.
+    if (delivery == null || delivery.leftOutAMessage) {
+      return const EventUnreadable();
+    }
     final number = delivery.phoneNumberIds.singleOrNull;
     final message = delivery.messages.singleOrNull;
     if (number == null || message == null) {
-      return (state, const NothingToAdmit());
+      return EventTranslated(state, const NothingToAdmit());
     }
-    final said = _messageSaid(state, number, message);
-    if (said == null) return (state, const NothingToAdmit());
-    return (state.said(said.message, said.from), said);
+    return switch (_messageSaid(state, number, message)) {
+      _NotAMessage() => EventTranslated(state, const NothingToAdmit()),
+      _IdsUnreadable() => const EventUnreadable(),
+      _Said(:final said) => EventTranslated(
+        state.said(said.message, said.from),
+        said,
+      ),
+    };
   }
 
-  static MessageSaid? _messageSaid(
+  static _TextMessage _messageSaid(
     WhatsAppMessageAuthors state,
     PhoneNumberId number,
     InboundMessage m,
   ) {
     final from = m.from;
     final text = m.text;
-    if (from == null || text == null) return null;
+    if (from == null || text == null) return const _NotAMessage();
     final author = whatsAppActor(from);
     final source = SourceMessageId.parse(m.id.value);
     final key = EventKey.parse(m.id.value);
@@ -99,25 +108,29 @@ final class WhatsAppEventTranslator
         WhetherForTheAgent.everyMessageHereIsForTheAgent,
       ),
     };
+    // A text message whose ids don't parse is still a message: unreadable is
+    // decided and logged, where nothing-to-admit is silent.
     if (author == null || source == null || key == null || address == null) {
-      return null;
+      return const _IdsUnreadable();
     }
-    return MessageSaid(
-      addressInExternalSystem: address,
-      containingAddress: null,
-      addressedTo: businessNumberActor(number),
-      replyEndpoint: null,
-      conversationKind: kind,
-      forTheAgent: forTheAgent,
-      key: key,
-      node: UserSaid(
-        author: author,
-        source: source,
-        text: text,
-        quotes: switch (m.replyTo) {
-          final quoted? => _quote(state, quoted),
-          null => null,
-        },
+    return _Said(
+      MessageSaid(
+        addressInExternalSystem: address,
+        containingAddress: null,
+        addressedTo: businessNumberActor(number),
+        replyEndpoint: null,
+        conversationKind: kind,
+        forTheAgent: forTheAgent,
+        key: key,
+        node: UserSaid(
+          author: author,
+          source: source,
+          text: text,
+          quotes: switch (m.replyTo) {
+            final quoted? => _quote(state, quoted),
+            null => null,
+          },
+        ),
       ),
     );
   }
@@ -131,6 +144,26 @@ final class WhatsAppEventTranslator
     };
     return Quote(source: source, author: author);
   }
+}
+
+/// What one inbound message is: not a text message, a text message whose
+/// ids don't parse, or a text message said.
+sealed class _TextMessage {
+  const _TextMessage();
+}
+
+final class _NotAMessage extends _TextMessage {
+  const _NotAMessage();
+}
+
+final class _IdsUnreadable extends _TextMessage {
+  const _IdsUnreadable();
+}
+
+final class _Said extends _TextMessage {
+  const _Said(this.said);
+
+  final MessageSaid said;
 }
 
 /// A person, by the business-scoped user id Meta names them by.

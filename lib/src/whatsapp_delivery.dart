@@ -97,6 +97,10 @@ final class WhatsAppDelivery {
       if (c case MessagesChange(:final messages)) ...messages,
   ];
 
+  /// Whether any `messages` change held a message this couldn't read.
+  bool get leftOutAMessage =>
+      changes.any((c) => c is MessagesChange && c.leftOutAMessage);
+
   /// Every status in every `messages` change, in the body's order.
   Iterable<DeliveryStatus> get statuses => [
     for (final c in changes)
@@ -188,6 +192,7 @@ final class MessagesChange extends WhatsAppChange {
   const MessagesChange._({
     required this.phoneNumberId,
     required this.messages,
+    required this.leftOutAMessage,
     required this.statuses,
   });
 
@@ -195,6 +200,12 @@ final class MessagesChange extends WhatsAppChange {
   final PhoneNumberId phoneNumberId;
 
   final List<InboundMessage> messages;
+
+  /// Whether `messages` held something this couldn't read as a message,
+  /// such as one whose id or group id is malformed, and so left out of
+  /// [messages].
+  final bool leftOutAMessage;
+
   final List<DeliveryStatus> statuses;
 
   /// Null without a phone number id: a change that can't say which number
@@ -204,17 +215,29 @@ final class MessagesChange extends WhatsAppChange {
       value.object('metadata').string('phone_number_id'),
     );
     if (id == null) return null;
+    final (messages, leftOutAMessage) = _readMessages(value);
     return MessagesChange._(
       phoneNumberId: id,
-      messages: List.unmodifiable([
-        for (final m in _orEmpty(() => value.objectsOrNull('messages') ?? []))
-          ?InboundMessage._read(m),
-      ]),
+      messages: messages,
+      leftOutAMessage: leftOutAMessage,
       statuses: List.unmodifiable([
         for (final s in _orEmpty(() => value.objectsOrNull('statuses') ?? []))
           ?DeliveryStatus._read(s),
       ]),
     );
+  }
+
+  /// The messages [value] holds that read as one, and whether it held any
+  /// that didn't.
+  static (List<InboundMessage>, bool) _readMessages(JsonObject value) {
+    final List<JsonObject> listed;
+    try {
+      listed = value.objectsOrNull('messages') ?? const [];
+    } on FormatException {
+      return (const [], true);
+    }
+    final read = [for (final m in listed) ?InboundMessage._read(m)];
+    return (List.unmodifiable(read), read.length < listed.length);
   }
 }
 

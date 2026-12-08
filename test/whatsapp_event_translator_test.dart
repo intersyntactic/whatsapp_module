@@ -23,21 +23,30 @@ RelayedEvent relayed(List<int> body) {
   return RelayedEvent.read(ObjectId.parse('0' * 64)!, kind, entry)!;
 }
 
-/// Steps through [bodies] from the start, as the docking station does.
-List<TranslatedEvent> run(List<List<int>> bodies) {
+/// Steps through [bodies] from the start, as the docking station does: the
+/// state moves on only when an event is translated.
+List<StepTaken<WhatsAppMessageAuthors>> run(List<List<int>> bodies) {
   var state = translator.start;
   return [
     for (final body in bodies)
       () {
-        final (next, event) = translator.step(state, relayed(body));
-        state = next;
-        return event;
+        final step = translator.step(state, relayed(body));
+        if (step case EventTranslated(state: final next)) state = next;
+        return step;
       }(),
   ];
 }
 
-MessageSaid saidOf(TranslatedEvent event) =>
-    event is MessageSaid ? event : fail('not something said: $event');
+MessageSaid saidOf(StepTaken<Object?> step) => switch (step) {
+  EventTranslated(event: final MessageSaid said) => said,
+  _ => fail('not something said: $step'),
+};
+
+final nothingToAdmit = isA<EventTranslated<Object?>>().having(
+  (s) => s.event,
+  'event',
+  isA<NothingToAdmit>(),
+);
 
 void main() {
   test('a text in a group is something said there', () {
@@ -75,14 +84,28 @@ void main() {
     expect(said.replyEndpoint, isNull);
   });
 
-  test('a group id that is not one is nothing to admit, never a chat', () {
+  test('a group id that is not one is unreadable, never a chat', () {
     expect(
       run([
         webhookBody([textMessageChange(id: 'wamid.A', group: 'not a group')]),
       ]).single,
-      isA<NothingToAdmit>(),
+      isA<EventUnreadable<Object?>>(),
     );
   });
+
+  for (final (name, id) in [
+    ('longer than an event key holds', 'wamid.${'A' * 600}'),
+    ('not printable ASCII', 'wamid.é'),
+  ]) {
+    test('a text whose message id is $name is unreadable, not dropped', () {
+      expect(
+        run([
+          webhookBody([textMessageChange(id: id)]),
+        ]).single,
+        isA<EventUnreadable<Object?>>(),
+      );
+    });
+  }
 
   for (final timestamp in [
     '8640000000001',
@@ -137,12 +160,15 @@ void main() {
       run([
         webhookBody([statusChange()]),
       ]).single,
-      isA<NothingToAdmit>(),
+      nothingToAdmit,
     );
   });
 
-  test('bytes that are no webhook body are nothing to admit', () {
-    expect(run([utf8.encode('not json')]).single, isA<NothingToAdmit>());
+  test('bytes that are no webhook body are unreadable', () {
+    expect(
+      run([utf8.encode('not json')]).single,
+      isA<EventUnreadable<Object?>>(),
+    );
   });
 
   test('steps the same way twice from the start', () {
@@ -150,9 +176,10 @@ void main() {
       webhookBody([textMessageChange(id: 'wamid.A', userId: 'AU.first')]),
       webhookBody([textMessageChange(id: 'wamid.B', replyTo: 'wamid.A')]),
     ];
-    String said(List<TranslatedEvent> events) => jsonEncode([
-      for (final e in events)
-        if (e case MessageSaid(:final node)) node.toJson(),
+    String said(List<StepTaken<Object?>> steps) => jsonEncode([
+      for (final s in steps)
+        if (s case EventTranslated(event: MessageSaid(:final node)))
+          node.toJson(),
     ]);
     expect(said(run(bodies)), said(run(bodies)));
   });
