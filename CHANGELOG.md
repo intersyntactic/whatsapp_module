@@ -4,6 +4,13 @@ Each version is tagged `is_whatsapp_module-vX.Y.Z` (annotated) on main.
 From 0.0.7 each is also published on pub.dev; earlier versions are tags
 only, pinned by git.
 
+## 0.2.0
+
+- Moves to is_airlock_api ^0.37.0. `WritesReplyContentForDriver`, the one
+  name taken from it, is unchanged; nothing here used `WaitingToStart` or
+  asserted a refusal's text.
+- Locks is_logbook_format 0.5.2 (dev), for the checked_json 0.6 window.
+
 ## 0.1.0
 
 - Moves to checked_json ^0.6.0, is_shapes ^0.8.0, is_airlock_api ^0.36.0,
