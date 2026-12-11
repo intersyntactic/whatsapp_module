@@ -9,6 +9,9 @@ import 'package:is_logbook_format/is_logbook_format.dart';
 import 'package:is_whatsapp_module/is_whatsapp_module.dart';
 import 'package:test/test.dart';
 
+/// [path] as a socket path; the test's own folders always make one.
+UnixSocketPath socketAt(String path) => UnixSocketPath.parse(path)!;
+
 /// A writer that takes one request on [path], keeps it, and answers [line].
 Future<(ServerSocket, Future<List<int>>)> _writer(
   String path,
@@ -33,13 +36,22 @@ void main() {
   setUp(() async => dir = await Directory.systemTemp.createTemp('record'));
   tearDown(() => dir.delete(recursive: true));
 
+  test('a socket path is absolute, has no NUL, and fits sun_path', () {
+    expect(UnixSocketPath.parse('/run/logbook/write.sock'), isNotNull);
+    expect(UnixSocketPath.parse('run/write.sock'), isNull);
+    expect(UnixSocketPath.parse(''), isNull);
+    expect(UnixSocketPath.parse('/run/a\u0000b'), isNull);
+    expect(UnixSocketPath.parse('/${'a' * 102}'), isNotNull);
+    expect(UnixSocketPath.parse('/${'a' * 108}'), isNull);
+  });
+
   test('writes an entry the docking station reads back', () async {
     final (server, request) = await _writer('${dir.path}/w.sock', 'ok ab12');
     final bytes = Uint8List.fromList(utf8.encode('{"object":"x"}'));
     final at = DateTime.utc(2026, 11, 28, 1, 2, 3);
 
     final answer = await recordEvent(
-      '${dir.path}/w.sock',
+      socketAt('${dir.path}/w.sock'),
       source: RelayedEventSource.parse('whatsapp')!,
       bytes: bytes,
       at: at,
@@ -78,13 +90,13 @@ void main() {
     final lateConnection = Completer<Socket>();
 
     final answer = await recordEvent(
-      path,
+      socketAt(path),
       source: RelayedEventSource.parse('whatsapp')!,
       bytes: Uint8List.fromList(utf8.encode('{"object":"x"}')),
       timeout: const Duration(milliseconds: 50),
       connect: (_) => lateConnection.future,
     );
-    lateConnection.complete(await connectToUnixSocket(path));
+    lateConnection.complete(await connectToUnixSocket(socketAt(path)));
 
     expect(answer, isA<RecordUnanswered>());
     expect(await request, isEmpty);
@@ -100,10 +112,10 @@ void main() {
     final request = server.first.then(
       (socket) => socket.fold<List<int>>([], (a, b) => a..addAll(b)),
     );
-    final connected = await connectToUnixSocket(path);
+    final connected = await connectToUnixSocket(socketAt(path));
 
     final answer = await recordEvent(
-      path,
+      socketAt(path),
       source: RelayedEventSource.parse('whatsapp')!,
       bytes: Uint8List.fromList(utf8.encode('{"object":"x"}')),
       timeout: Duration.zero,
