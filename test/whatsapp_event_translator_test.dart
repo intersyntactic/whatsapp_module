@@ -146,6 +146,18 @@ void main() {
     );
   });
 
+  test('a reply whose quoted id is not one is unreadable, never a quote of '
+      'nothing', () {
+    expect(
+      run([
+        webhookBody([
+          textMessageChange(id: 'wamid.B', replyTo: 'not a message id'),
+        ]),
+      ]).single,
+      isA<EventUnreadable<Object?>>(),
+    );
+  });
+
   test('a reply to a message never seen quotes an unknown author', () {
     final reply = run([
       webhookBody([

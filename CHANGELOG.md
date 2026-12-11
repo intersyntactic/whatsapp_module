@@ -4,6 +4,13 @@ Each version is tagged `is_whatsapp_module-vX.Y.Z` (annotated) on main.
 From 0.0.7 each is also published on pub.dev; earlier versions are tags
 only, pinned by git.
 
+## Unreleased
+
+- Breaking: `InboundMessage.fromPhone` is gone. Nothing read it, and
+  `from_user_id` names the sender.
+- A reply whose quoted `context.id` is not a message id is now unreadable,
+  not a message quoting nothing, as a malformed `group_id` already was.
+
 ## 0.4.0
 
 - Moves to is_airlock_api ^0.39.0, which replaces 0.38.0 in the checked_json
