@@ -255,7 +255,6 @@ final class InboundMessage {
   const InboundMessage._({
     required this.id,
     required this.from,
-    required this.fromPhone,
     required this.group,
     required this.sentAt,
     required this.text,
@@ -267,10 +266,6 @@ final class InboundMessage {
   /// The sender's business-scoped user id, `from_user_id`. Meta sends it
   /// even when it withholds the phone number.
   final WhatsAppUserId? from;
-
-  /// The sender's phone number, `from`, digits only; absent for someone
-  /// who uses a username.
-  final String? fromPhone;
 
   final GroupId? group;
 
@@ -293,7 +288,6 @@ final class InboundMessage {
           final s? => WhatsAppUserId.parse(s),
           null => null,
         },
-        fromPhone: m.stringOrNull('from'),
         // A group id present but malformed refuses the message: read as
         // absent, a group's message would become a chat with its sender.
         group: switch (m.stringOrNull('group_id')) {
@@ -307,8 +301,12 @@ final class InboundMessage {
         text: m.raw('type') == 'text'
             ? m.objectOrNull('text')?.stringOrNull('body')
             : null,
+        // A quoted id present but malformed refuses the message: read as
+        // absent, a reply would reach the agent as a message quoting nothing.
         replyTo: switch (m.objectOrNull('context')?.stringOrNull('id')) {
-          final s? => WhatsAppMessageId.parse(s),
+          final s? =>
+            WhatsAppMessageId.parse(s) ??
+                (throw const FormatException('context.id: not a message id')),
           null => null,
         },
       );
