@@ -124,6 +124,14 @@ const mutants = <Mutant>[
     from: r"RegExp(r'^[1-9][0-9]{5,14}$')",
     to: r"RegExp(r'^\+?[1-9][0-9 ]{1,20}$')",
   ),
+  (
+    name: 'malformed quoted id quotes nothing',
+    file: 'lib/src/whatsapp_delivery.dart',
+    from:
+        "WhatsAppMessageId.parse(s) ??\n"
+        "                (throw const FormatException('context.id: not a message id'))",
+    to: 'WhatsAppMessageId.parse(s)',
+  ),
 ];
 
 Future<void> main(List<String> args) async {
