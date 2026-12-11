@@ -20,6 +20,8 @@ import 'dart:typed_data';
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show RelayedEventSource, encodeRelayedEvent;
 
+import 'unix_socket_path.dart';
+
 /// What the writer said became of one event.
 sealed class RecordAnswer {
   const RecordAnswer();
@@ -78,12 +80,13 @@ final class RecordUnanswered extends RecordAnswer {
 /// reads it back. Meta wants an answer within seconds, so [timeout] stays
 /// short.
 Future<RecordAnswer> recordEvent(
-  String socketPath, {
+  UnixSocketPath socketPath, {
   required RelayedEventSource source,
   required Uint8List bytes,
   DateTime? at,
   Duration timeout = const Duration(seconds: 5),
-  Future<Socket> Function(String socketPath) connect = connectToUnixSocket,
+  Future<Socket> Function(UnixSocketPath socketPath) connect =
+      connectToUnixSocket,
 }) async {
   final (kind, entry) = encodeRelayedEvent(
     source,
@@ -135,7 +138,7 @@ Future<RecordAnswer> recordEvent(
 }
 
 /// Connects to the Unix socket at [socketPath].
-Future<Socket> connectToUnixSocket(String socketPath) => Socket.connect(
-  InternetAddress(socketPath, type: InternetAddressType.unix),
+Future<Socket> connectToUnixSocket(UnixSocketPath socketPath) => Socket.connect(
+  InternetAddress(socketPath.path, type: InternetAddressType.unix),
   0,
 );

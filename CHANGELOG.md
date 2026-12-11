@@ -10,6 +10,9 @@ only, pinned by git.
   `from_user_id` names the sender.
 - A reply whose quoted `context.id` is not a message id is now unreadable,
   not a message quoting nothing, as a malformed `group_id` already was.
+- Breaking: `recordEvent` and `connectToUnixSocket` take a `UnixSocketPath`
+  (absolute, no NUL, fits `sun_path`) instead of a `String`. The relay
+  refuses to start on a `LOGBOOK_SOCKET` that isn't one.
 
 ## 0.4.0
 

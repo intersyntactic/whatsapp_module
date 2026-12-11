@@ -58,11 +58,15 @@ Future<void> main() async {
       PhoneNumberId.parse(rawPhone) ??
       _abort('WHATSAPP_PHONE_NUMBER_ID "$rawPhone" is not a phone number id');
 
-  final logbookSocket = env['LOGBOOK_SOCKET'] ?? '';
-  // A relay that can't record what arrives must not answer 200 to it. Not
-  // checked for at boot: the writer may start after the relay, and until it
-  // answers, every delivery gets a 500 and Meta sends it again.
-  if (logbookSocket.isEmpty) _abort('LOGBOOK_SOCKET not set');
+  final rawLogbookSocket = env['LOGBOOK_SOCKET'] ?? '';
+  // A relay that can't record what arrives must not answer 200 to it. The
+  // path is checked here; the writer isn't, since it may start after the
+  // relay, and until it answers, every delivery gets a 500 and Meta sends it
+  // again.
+  if (rawLogbookSocket.isEmpty) _abort('LOGBOOK_SOCKET not set');
+  final logbookSocket =
+      UnixSocketPath.parse(rawLogbookSocket) ??
+      _abort('LOGBOOK_SOCKET "$rawLogbookSocket" is not a socket path');
 
   final rawPort = env['PORT'];
   final port = rawPort == null || rawPort.isEmpty

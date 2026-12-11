@@ -14,6 +14,7 @@ export 'src/linked_event_translator.dart';
 export 'src/linked_reply_content.dart';
 export 'src/meta_secrets.dart';
 export 'src/record_event.dart';
+export 'src/unix_socket_path.dart';
 export 'src/whatsapp_delivery.dart';
 export 'src/whatsapp_event_translator.dart';
 export 'src/whatsapp_gate.dart';
