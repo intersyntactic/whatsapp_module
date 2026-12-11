@@ -4,6 +4,13 @@ Each version is tagged `is_whatsapp_module-vX.Y.Z` (annotated) on main.
 From 0.0.7 each is also published on pub.dev; earlier versions are tags
 only, pinned by git.
 
+## 0.4.0
+
+- Moves to is_airlock_api ^0.39.0, which replaces 0.38.0 in the checked_json
+  0.6 window. A reply writer that throws while drawing, such as
+  `LinkedReplyContent`, is now recorded as a `ReplyDoesNotFitEndpoint` deny
+  instead of a throw out of `decided`.
+
 ## 0.3.0
 
 - Moves to is_docking_station_api ^0.26.0, is_airlock_api ^0.38.0,
