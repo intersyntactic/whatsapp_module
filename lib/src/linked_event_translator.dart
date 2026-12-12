@@ -72,6 +72,9 @@ final class LinkedEventTranslator implements TranslatesRelayedEvents<Null> {
               ? ConversationKind.groupChat
               : ConversationKind.oneToOne,
           forTheAgent: whetherForTheAgent(entry),
+          // A linked sender is a LID or a phone number, and neither says
+          // whether a person or a program sends from it.
+          byAPerson: WhetherSaidByAPerson.notKnown,
           key: key,
           node: UserSaid(
             author: entry.sender.actorId(),
