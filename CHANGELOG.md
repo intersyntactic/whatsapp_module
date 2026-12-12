@@ -4,6 +4,12 @@ Each version is tagged `is_whatsapp_module-vX.Y.Z` (annotated) on main.
 From 0.0.7 each is also published on pub.dev; earlier versions are tags
 only, pinned by git.
 
+## 0.6.0
+
+- Moves to is_docking_station_api ^0.28.0. Each `MessageSaid` now says
+  whether a person said it. Both translators say `notKnown`: neither Meta's
+  webhook nor a linked sender carries a flag for a bot.
+
 ## 0.5.0
 
 - Moves to is_docking_station_api ^0.27.0, where translators run inside the

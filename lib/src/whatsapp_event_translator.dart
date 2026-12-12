@@ -121,6 +121,8 @@ final class WhatsAppEventTranslator
         replyEndpoint: null,
         conversationKind: kind,
         forTheAgent: forTheAgent,
+        // Meta's message webhook carries no flag for a bot sender.
+        byAPerson: WhetherSaidByAPerson.notKnown,
         key: key,
         node: UserSaid(
           author: author,

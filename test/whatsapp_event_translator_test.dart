@@ -84,6 +84,15 @@ void main() {
     expect(said.replyEndpoint, isNull);
   });
 
+  test('whether a person said it is not known', () {
+    final said = saidOf(
+      run([
+        webhookBody([textMessageChange(id: 'wamid.A', inGroup: false)]),
+      ]).single,
+    );
+    expect(said.byAPerson, WhetherSaidByAPerson.notKnown);
+  });
+
   test('a group id that is not one is unreadable, never a chat', () {
     expect(
       run([

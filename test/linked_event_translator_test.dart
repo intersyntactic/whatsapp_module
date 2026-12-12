@@ -121,6 +121,13 @@ void main() {
     );
   });
 
+  test('whether a person said it is not known', () {
+    expect(
+      saidOf(translateEntry(message(chat: personChat))).byAPerson,
+      WhetherSaidByAPerson.notKnown,
+    );
+  });
+
   group('whether it is for the agent', () {
     WhetherForTheAgent of(LinkedMessage m) =>
         saidOf(translateEntry(m)).forTheAgent;
