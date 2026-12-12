@@ -47,6 +47,13 @@ route has its own translator for the docking station:
 `WhatsAppEventTranslator` for the Cloud route and `LinkedEventTranslator`
 for the linked device.
 
+The translators run inside the docking station, not as programs of their
+own. `runDockingStation` takes its translators as a parameter, and the
+station's `main` lives in an infra package that depends on the station and
+on each module and lists their translators. A fix here is released, that
+package moves to it, and the station binary is rebuilt; the station's own
+repo does not change.
+
 ## Sending through the Cloud API
 
 `whatsappTextRequest` describes one text message as a `ProposedRequest`; it
