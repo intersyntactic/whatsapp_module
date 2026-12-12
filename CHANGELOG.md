@@ -4,8 +4,11 @@ Each version is tagged `is_whatsapp_module-vX.Y.Z` (annotated) on main.
 From 0.0.7 each is also published on pub.dev; earlier versions are tags
 only, pinned by git.
 
-## Unreleased
+## 0.5.0
 
+- Moves to is_docking_station_api ^0.27.0, where translators run inside the
+  docking station and the separate-process answer types are gone. Neither
+  translator used them.
 - Breaking: `InboundMessage.fromPhone` is gone. Nothing read it, and
   `from_user_id` names the sender.
 - A reply whose quoted `context.id` is not a message id is now unreadable,
